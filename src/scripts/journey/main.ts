@@ -54,10 +54,14 @@ export function startJourney(root: HTMLElement) {
   let post: ReturnType<typeof createPost> | null = null;
   const start = guessTier();
   let tier: Tier = start.tier;
+  // A fraction of the tier's pixel ratio. When frames run slow, the picture first gets a
+  // little softer (sharp-screen laptops pay for every pixel twice over), and only once it's
+  // down to one pixel per CSS pixel does the journey give up a tier's effects.
+  let scale = 1;
   const resize = () => {
     width = canvas.clientWidth || innerWidth;
     height = canvas.clientHeight || innerHeight;
-    const ratio = Math.min(devicePixelRatio, tiers[tier].pixelRatio);
+    const ratio = Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, tiers[tier].pixelRatio) * scale);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     post?.setSize(width, height, ratio);
@@ -80,7 +84,11 @@ export function startJourney(root: HTMLElement) {
   };
   applyTier();
   addEventListener('resize', resize);
-  const watch = start.pinned ? null : frameWatch(() => { if (tier > 0) { tier = (tier - 1) as Tier; applyTier(); } });
+  const watch = start.pinned ? null : frameWatch(() => {
+    // Two steps at most (2x screens: 2, 1.4, then 1) before effects go.
+    if (renderer.getPixelRatio() > 1.05) { scale *= 0.7; resize(); }
+    else if (tier > 0) { tier = (tier - 1) as Tier; applyTier(); }
+  });
 
   // Reduced motion: no drives between stops. The scene shows the last stop reached and cuts to
   // the next one as its card comes up (so scene and card change together), with a short fade
@@ -98,6 +106,7 @@ export function startJourney(root: HTMLElement) {
   };
 
   let last = performance.now();
+  let ready = false;
   let shift = 0;
   let cardHeight = 0;
   const stacked = matchMedia('(max-width: 899px), (orientation: portrait)');
@@ -135,6 +144,8 @@ export function startJourney(root: HTMLElement) {
     const pixelsPerUnit = (height * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
     director.smoke.material.uniforms.uScale.value = pixelsPerUnit;
     director.dust.material.uniforms.uScale.value = pixelsPerUnit;
+    // Until every shader is compiled the poster stays up; the cards keep working meanwhile.
+    if (!ready) return;
     if (post) {
       // Focus the tilt-shift between the rover and the middle of the frame, so both the rover
       // and the landmark it has stopped beside stay sharp. Eased so the band never jumps.
@@ -162,7 +173,24 @@ export function startJourney(root: HTMLElement) {
   document.addEventListener('visibilitychange', () => run(onScreen && !document.hidden));
   new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; run(onScreen && !document.hidden); }).observe(track);
   // Dev only (stripped from production builds): lets tests and the tuning panel read the scene.
-  if (import.meta.env.DEV) Object.assign(window, { __journey: { camera, director, scroll, tier: () => tierNames[tier] } });
+  if (import.meta.env.DEV) Object.assign(window, { __journey: { camera, director, renderer, scroll, tier: () => tierNames[tier] } });
   run(true);
-  root.classList.add('is-live');
+  // Compile every material's shader for all three scenes up front, off the main thread where
+  // the browser can (KHR_parallel_shader_compile). Otherwise each new area compiles its
+  // shaders the moment it comes into view, and the drive hitches there.
+  // With post-processing the scene draws into an off-screen buffer, which uses different
+  // shader variants (no tone mapping, linear colour), so compile for that buffer. Objects that
+  // start hidden (the torch flame, the rocket's plume) are shown for the compile too.
+  const hidden: THREE.Object3D[] = [];
+  director.scenes.forEach((scene) => scene.traverse((object) => { if (!object.visible) { hidden.push(object); object.visible = true; } }));
+  // (`post` is set inside applyTier, which TypeScript can't see from here.)
+  renderer.setRenderTarget((post as ReturnType<typeof createPost> | null)?.target ?? null);
+  const compiled = Promise.all(director.scenes.map((scene) => renderer.compileAsync(scene, camera)));
+  renderer.setRenderTarget(null);
+  hidden.forEach((object) => { object.visible = false; });
+  // Never wait forever: a lost context, for one, leaves the compile pending for good.
+  const patience = new Promise((resolve) => setTimeout(resolve, 4000));
+  Promise.race([compiled, patience])
+    .catch((error: unknown) => console.warn('shader precompile', error))
+    .finally(() => { ready = true; root.classList.add('is-live'); });
 }

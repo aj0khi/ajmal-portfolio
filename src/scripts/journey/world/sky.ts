@@ -61,6 +61,12 @@ export function createSky(scene: THREE.Scene) {
           // and looks the same with or without the post-processing pass.
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          // Dither: a wide, slow gradient has fewer screen colours than pixels, so it shows as
+          // rings. About a percent of noise breaks them up. Relative, not a fixed step, because
+          // with post-processing this colour is still linear and a fixed step would turn into
+          // visible grain in the dark night sky once encoded.
+          float dither = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+          gl_FragColor.rgb += dither * 0.02 * max(gl_FragColor.rgb, vec3(0.004));
         }`
     })
   );

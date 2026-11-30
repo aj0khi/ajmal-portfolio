@@ -1,6 +1,7 @@
 ---
 // The journey has its own art direction (road signs, instruments, a model landscape at
 // changing times of day), so it gets its own fonts and stylesheet instead of the museum's.
+import { Font } from 'astro:assets';
 import '../styles/journey.css';
 import '../styles/kiosks.css';
 
@@ -24,12 +25,35 @@ const { title, description } = Astro.props;
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="anonymous" />
-    <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders:wght@700;800;900&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <!-- Self-hosted at build time (astro.config.mjs), with size-matched fallbacks so text
+         doesn't jump when a font arrives. Only the faces above the fold are preloaded. -->
+    <Font cssVariable="--font-display" preload />
+    <Font cssVariable="--font-sans" preload={[{ weight: 400, style: 'normal' }]} />
+    <Font cssVariable="--font-mono" />
     <title>{title}</title>
-    <!-- Before first paint, so the scroll layout never flashes in after the stacked one. -->
-    <script is:inline>document.documentElement.classList.add('js');</script>
+    <!-- Before first paint, so the page never switches layout after it has drawn. `gl` means
+         the 3D journey can run: WebGL 2 on a real GPU. Software rendering manages a few frames
+         a second, so those browsers get the photograph page instead. A pinned ?quality= skips
+         both checks, for testing on software renderers. -->
+    <script is:inline>
+      (function () {
+        var root = document.documentElement;
+        root.classList.add('js');
+        try {
+          var pinned = /[?&]quality=/.test(location.search);
+          var gl = document.createElement('canvas').getContext('webgl2', { failIfMajorPerformanceCaveat: !pinned });
+          // Chrome's SwiftShader doesn't trip the caveat flag, so check the renderer's name too.
+          var info = gl && gl.getExtension('WEBGL_debug_renderer_info');
+          var name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+          var software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+          if (gl && (pinned || !software)) root.classList.add('gl');
+          if (gl) {
+            var lose = gl.getExtension('WEBGL_lose_context');
+            if (lose) lose.loseContext();
+          }
+        } catch (error) {}
+      })();
+    </script>
   </head>
   <body>
     <slot />

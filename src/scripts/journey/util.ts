@@ -1,5 +1,6 @@
 // Small maths and texture helpers shared by every part of the journey.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export const clamp = (value: number, min = 0, max = 1) => Math.min(max, Math.max(min, value));
 export const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -8,6 +9,11 @@ export const smoothstep = (from: number, to: number, value: number) => { const t
 export const easeIn = (t: number, power = 2) => t ** power;
 export const easeOut = (t: number, power = 3) => 1 - (1 - t) ** power;
 export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+// The page's fonts as CSS font-family lists, for canvas text. Astro's font setup registers each
+// family under a generated name, so read it from the CSS variable rather than spelling it out.
+export const display = () => getComputedStyle(document.documentElement).getPropertyValue('--font-display').trim() || '"Arial Narrow", sans-serif';
+export const sans = () => getComputedStyle(document.documentElement).getPropertyValue('--font-sans').trim() || 'system-ui, sans-serif';
 
 // Seeded random, so the world is laid out the same on every visit.
 export const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -93,34 +99,51 @@ export function craterTexture(width = 1024, height = 512) {
   return texture;
 }
 
-// A procedural Earth: oceans, continents, ice caps and a separate cloud layer.
+// A procedural Earth: oceans, continents, ice caps and a separate cloud layer. It's half a
+// million pixels of noise and not needed until the flight (and the surface only until NASA's
+// map arrives), so the textures start as plain ocean and clear sky and are painted a few rows
+// at a time while the browser is idle, instead of holding up the start of the journey.
+const whenIdle = (work: (deadline?: IdleDeadline) => void) => ('requestIdleCallback' in window ? requestIdleCallback(work, { timeout: 500 }) : setTimeout(work, 16));
 export function earthTextures(width = 1024, height = 512) {
   const surface = document.createElement('canvas');
   surface.width = width; surface.height = height;
   const clouds = document.createElement('canvas');
   clouds.width = width; clouds.height = height;
   const s = surface.getContext('2d')!; const c = clouds.getContext('2d')!;
+  s.fillStyle = '#1a4a7a';
+  s.fillRect(0, 0, width, height);
+  const map = new THREE.CanvasTexture(surface); map.colorSpace = THREE.SRGBColorSpace;
+  const cloudMap = new THREE.CanvasTexture(clouds); cloudMap.colorSpace = THREE.SRGBColorSpace;
   const land = s.createImageData(width, height); const sky = c.createImageData(width, height);
-  for (let y = 0; y < height; y += 1) {
+  const paintRow = (y: number) => {
     const lat = Math.abs(y / height - 0.5) * 2;
     for (let x = 0; x < width; x += 1) {
       const u = x / width * 6; const v = y / height * 3;
       const h = fbm(u + 11, v + 3, 5) + (1 - lat) * 0.06;
       const i = (y * width + x) * 4;
-      let rgb: [number, number, number];
-      if (lat > 0.86) rgb = [232, 238, 242];
+      let r: number; let g: number; let b: number;
+      if (lat > 0.86) { r = 232; g = 238; b = 242; }
       else if (h > 0.52) {
         const dry = fbm(u * 2 + 40, v * 2, 3);
-        rgb = dry > 0.55 ? [176, 150, 104] : [62 + dry * 40, 104 + dry * 30, 58];
-      } else rgb = [16 + h * 30, 52 + h * 70, 112 + h * 90];
-      land.data.set([rgb[0], rgb[1], rgb[2], 255], i);
-      const cloud = smoothstep(0.5, 0.72, fbm(u * 1.7 + 5, v * 2.4 + 9, 5));
-      sky.data.set([255, 255, 255, cloud * 230], i);
+        if (dry > 0.55) { r = 176; g = 150; b = 104; } else { r = 62 + dry * 40; g = 104 + dry * 30; b = 58; }
+      } else { r = 16 + h * 30; g = 52 + h * 70; b = 112 + h * 90; }
+      land.data[i] = r; land.data[i + 1] = g; land.data[i + 2] = b; land.data[i + 3] = 255;
+      sky.data[i] = sky.data[i + 1] = sky.data[i + 2] = 255;
+      sky.data[i + 3] = smoothstep(0.5, 0.72, fbm(u * 1.7 + 5, v * 2.4 + 9, 5)) * 230;
     }
-  }
-  s.putImageData(land, 0, 0); c.putImageData(sky, 0, 0);
-  const map = new THREE.CanvasTexture(surface); map.colorSpace = THREE.SRGBColorSpace;
-  const cloudMap = new THREE.CanvasTexture(clouds); cloudMap.colorSpace = THREE.SRGBColorSpace;
+  };
+  let row = 0;
+  const paint = (deadline?: IdleDeadline) => {
+    // As much as the idle period allows (or 8 ms when forced by the timeout), short enough
+    // never to delay a frame.
+    const budget = deadline && !deadline.didTimeout ? Math.max(2, deadline.timeRemaining()) : 8;
+    const until = performance.now() + budget;
+    while (row < height && performance.now() < until) paintRow(row++);
+    if (row < height) { whenIdle(paint); return; }
+    s.putImageData(land, 0, 0); c.putImageData(sky, 0, 0);
+    map.needsUpdate = cloudMap.needsUpdate = true;
+  };
+  whenIdle(paint);
   return { map, cloudMap };
 }
 
@@ -148,4 +171,75 @@ export function atmosphere(radius: number, color: THREE.ColorRepresentation, pow
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
   });
   return new THREE.Mesh(new THREE.SphereGeometry(radius, 64, 48), material);
+}
+
+/**
+ * A material maker that hands back the same material for the same plain settings (colours,
+ * numbers, flags), so builders can say `box(…, '#3a3b40')` freely and identical parts still
+ * share one material, which is what lets `mergeStatic` fold them into one draw call. Anything
+ * with a texture gets its own. Callers must not change a shared material afterwards.
+ */
+export function materialMaker(roughness: number) {
+  const cache = new Map<string, THREE.MeshStandardMaterial>();
+  return (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) => {
+    const plain = Object.values(extra).every((value) => typeof value !== 'object' || value === null);
+    if (!plain) return new THREE.MeshStandardMaterial({ color, roughness, ...extra });
+    const key = `${new THREE.Color(color).getHexString()}|${JSON.stringify(extra)}`;
+    let made = cache.get(key);
+    if (!made) { made = new THREE.MeshStandardMaterial({ color, roughness, ...extra }); cache.set(key, made); }
+    return made;
+  };
+}
+
+/**
+ * Bakes a group of meshes that never move into one mesh per material. Each mesh is a draw
+ * call (twice with shadows), so a skyline of forty boxes with six faces' materials each costs
+ * hundreds; merged it costs one per material. Multi-material meshes are split by their groups.
+ * Only for parts nothing animates or toggles afterwards: the originals are removed.
+ */
+export function mergeStatic(group: THREE.Object3D) {
+  group.updateMatrixWorld(true);
+  const toLocal = group.matrixWorld.clone().invert();
+  // Parts merge when they share a material and the same vertex attributes (a part without
+  // texture coordinates can't join one with them).
+  const buckets = new Map<string, { material: THREE.Material; parts: THREE.BufferGeometry[]; cast: boolean; receive: boolean }>();
+  const sources: THREE.Mesh[] = [];
+  group.traverse((object) => {
+    const mesh = object as THREE.Mesh;
+    if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh) return;
+    sources.push(mesh);
+    const matrix = toLocal.clone().multiply(mesh.matrixWorld);
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    // Work on unindexed triangles, so a group's start and count index vertices directly.
+    const whole = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+    const groups = Array.isArray(mesh.material) && mesh.geometry.groups.length ? mesh.geometry.groups : [{ start: 0, count: Infinity, materialIndex: 0 }];
+    for (const range of groups) {
+      const material = materials[range.materialIndex ?? 0];
+      if (!material) continue;
+      const part = new THREE.BufferGeometry();
+      for (const [name, attribute] of Object.entries(whole.attributes)) {
+        const size = attribute.itemSize;
+        const end = Math.min(attribute.count, range.start + range.count);
+        part.setAttribute(name, new THREE.BufferAttribute((attribute.array as Float32Array).slice(range.start * size, end * size), size, attribute.normalized));
+      }
+      part.applyMatrix4(matrix);
+      // Shadow flags are part of the key, so merging never makes a part cast a shadow it didn't.
+      const key = `${material.uuid}|${Object.keys(part.attributes).sort().join()}|${mesh.castShadow}${mesh.receiveShadow}`;
+      const bucket = buckets.get(key) ?? { material, parts: [], cast: mesh.castShadow, receive: mesh.receiveShadow };
+      bucket.parts.push(part);
+      buckets.set(key, bucket);
+    }
+    whole.dispose();
+  });
+  sources.forEach((mesh) => { mesh.removeFromParent(); mesh.geometry.dispose(); });
+  buckets.forEach(({ material, parts, cast, receive }) => {
+    const geometry = parts.length === 1 ? parts[0] : mergeGeometries(parts);
+    if (!geometry) throw new Error('mergeStatic: parts could not be merged');
+    if (geometry !== parts[0]) parts.forEach((part) => part.dispose());
+    const merged = new THREE.Mesh(geometry, material);
+    merged.castShadow = cast;
+    merged.receiveShadow = receive;
+    group.add(merged);
+  });
+  return group;
 }

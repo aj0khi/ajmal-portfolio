@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { atmosphere, craterTexture, earthTextures, fbm, seeded, smoothstep, starField } from '../util';
 import { makeRoad } from './route';
+import { regolith } from './textures';
 
 const SUN_DIRECTION = new THREE.Vector3(1, 0.28, 0.35).normalize();
 
@@ -91,7 +92,10 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
     const x = position.getX(i); const z = position.getZ(i);
     let h = fbm(x * 0.02, z * 0.02, 4) * 7 + fbm(x * 0.15, z * 0.15, 2) * 0.8;
     for (const crater of craters) {
-      const d = Math.hypot(x - crater.x, z - crater.z) / crater.r;
+      const dx = x - crater.x; const dz = z - crater.z;
+      const reach = crater.r * 1.8; // past this the rim term is below a millionth of the depth
+      if (dx * dx + dz * dz > reach * reach) continue;
+      const d = Math.hypot(dx, dz) / crater.r;
       if (d < 1) h -= crater.depth * (1 - d * d);
       h += crater.depth * 0.3 * Math.exp(-(((d - 1) / 0.22) ** 2));
     }
@@ -102,7 +106,10 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }));
+  // Fine grain and tiny craters over the shaded terrain, about 6 m a tile.
+  const grain = regolith();
+  grain.repeat.set(150, 150);
+  const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, flatShading: true, roughness: 1 }));
   ground.receiveShadow = ground.castShadow = true;
   scene.add(ground);
 

@@ -1,5 +1,5 @@
 ---
-// The scroll journey (docs/09-JOURNEY-PLAN.md), built at /journey/ while in progress.
+// The homepage: the scroll journey (docs/09-JOURNEY-PLAN.md).
 // Every card's words come from the project records and profile data, not from this file.
 import { getCollection } from 'astro:content';
 import JourneyLayout from '../layouts/JourneyLayout.astro';
@@ -11,13 +11,26 @@ import RoverSonarSim from '../components/site/RoverSonarSim.astro';
 import PoissonExplorer from '../components/site/PoissonExplorer.astro';
 import MotorBusKiosk from '../components/site/MotorBusKiosk.astro';
 import SignatureKiosk from '../components/site/SignatureKiosk.astro';
-import { stops, type StopId } from '../data/journey';
+import { stops, trackHeight, type StopId } from '../data/journey';
 import { contact, roadmap, societies } from '../data/profile';
 import { armJoints } from '../data/arm';
 
 const projects = new Map((await getCollection('projects')).map((entry) => [entry.id, entry.data]));
 const project = (id: string) => projects.get(id)!;
 const shortTitle = (id: string) => project(id).title.split(' — ')[0];
+// The photograph that leads each card on the stacked page (no WebGL). 640 px wide for desktop
+// screens, 1008 px for phones' denser pixels. All lazy, so the 3D page (where they're hidden)
+// never fetches them; on the stacked page the first is raised to eager right after it parses.
+const still = (id: string) => ({
+  src: `/journey/stills/${id}.webp`,
+  srcset: `/journey/stills/${id}-640.webp 640w, /journey/stills/${id}.webp 1008w`,
+  sizes: '(max-width: 44rem) calc(100vw - 2.5rem), 40rem',
+  width: 1008,
+  height: 900,
+  alt: '',
+  loading: 'lazy' as const,
+  decoding: 'async' as const
+});
 const linkLabel = (label?: string) => (label ?? 'View project').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
 interface Card {
@@ -75,7 +88,7 @@ const DEG = (180 / Math.PI).toFixed(4);
 <JourneyLayout title="Ajmal Khidri — Driveway to the Moon" description="Ride along with a rover from a Calgary driveway, through campus, onto a rocket and down at the Moon's south pole. Each stop is a piece of Ajmal Khidri's work.">
   <a class="j-skip" href="#arrival">Skip the drive</a>
   <header class="j-bar">
-    <a class="j-mark" href="/" aria-label="Ajmal Khidri, back to the driveway">AK</a>
+    <a class="j-mark" href="/" aria-label="AK, Ajmal Khidri: back to the driveway">AK</a>
     <nav class="j-bar-links" aria-label="Site">
       <a href="#arrival">Skip the drive</a>
       <a href={contact.resume} download>Resume</a>
@@ -90,13 +103,14 @@ const DEG = (180 / Math.PI).toFixed(4);
       <div class="j-grain"></div>
     </div>
 
-    <div class="j-track" data-journey-track></div>
+    <div class="j-track" data-journey-track style={`height: ${trackHeight}`}></div>
 
     <div class="j-cards">
       <p class="j-cue" data-cue aria-hidden="true"><span>Scroll to drive</span><i></i></p>
 
       <section class="j-card j-card-title" data-card="home" aria-labelledby="j-home" style="--show:1">
-        <img class="j-still" src="/journey/stills/home.webp" alt="" width="1008" height="900" loading="lazy" decoding="async" />
+        <img class="j-still" {...still('home')} />
+        <script is:inline>if (!document.documentElement.classList.contains('gl')) { var first = document.currentScript.previousElementSibling; first.fetchPriority = 'high'; first.loading = 'eager'; }</script>
         <p class="j-place" style="--i:0">Calgary, before sunrise</p>
         <h1 id="j-home" class="j-title" style="--i:1">Systems that&nbsp;move.</h1>
         <p class="j-lede" style="--i:2">I'm Ajmal Khidri, a Computer Science student at the University of Calgary. I write robotics software, run the tech for a Calgary HVAC company, and own a power-washing business. Ride along from my driveway to the Moon.</p>
@@ -108,7 +122,7 @@ const DEG = (180 / Math.PI).toFixed(4);
 
       {Object.entries(cards).map(([id, card]) => (
         <section class="j-card" data-card={id} aria-labelledby={`j-${id}`}>
-          <img class="j-still" src={`/journey/stills/${id}.webp`} alt="" width="1008" height="900" loading="lazy" decoding="async" />
+          <img class="j-still" {...still(id)} />
           <p class="j-place" style="--i:0">{card.place}</p>
           <h2 id={`j-${id}`} class="j-title" style="--i:1">{card.title}</h2>
           <p class="j-lede" style="--i:2">{card.lede}</p>
@@ -194,7 +208,7 @@ const DEG = (180 / Math.PI).toFixed(4);
       ))}
 
       <section class="j-card" data-card="next" aria-labelledby="j-next">
-        <img class="j-still" src="/journey/stills/next.webp" alt="" width="1008" height="900" loading="lazy" decoding="async" />
+        <img class="j-still" {...still('next')} />
         <p class="j-place" style="--i:0">The end of the paving</p>
         <h2 id="j-next" class="j-title" style="--i:1">Send a transmission.</h2>
         <p class="j-lede" style="--i:2">The road past here isn't built yet. I'm looking for software and robotics internships; the fastest way to reach me is email.</p>
@@ -244,18 +258,28 @@ const DEG = (180 / Math.PI).toFixed(4);
   import { wireKiosks } from '../scripts/journey/controls';
 
   // The world (three.js and the scene code) loads as its own chunk, so the title card and the
-  // poster paint first. If it can't load or can't start (no WebGL), the cards simply stack as
-  // a readable page with a photograph of each stop.
+  // poster paint first. If it can't load or can't start, or the head script found no usable
+  // WebGL (then the world isn't even downloaded), the cards stack as a readable page with a
+  // photograph of each stop.
   const root = document.querySelector<HTMLElement>('[data-journey]');
-  if (root) {
+  const stack = (journey: HTMLElement) => {
+    journey.classList.add('is-static');
+    const cards = journey.querySelectorAll<HTMLElement>('[data-card]');
+    cards.forEach((card) => { card.inert = false; });
+    // "Start the drive" goes to the first stop's photograph instead.
+    journey.querySelectorAll<HTMLElement>('[data-next]').forEach((button) => button.addEventListener('click', () => {
+      cards[Number(button.dataset.next)]?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }));
+    // The kiosks are plain HTML demos and work without the 3D scene.
+    wireKiosks(document, () => undefined);
+  };
+  if (root && !document.documentElement.classList.contains('gl')) stack(root);
+  else if (root) {
     import('../scripts/journey/main')
       .then(({ startJourney }) => startJourney(root))
       .catch((error: unknown) => {
         console.error(error);
-        root.classList.add('is-static');
-        root.querySelectorAll<HTMLElement>('[data-card]').forEach((card) => { card.inert = false; });
-        // The kiosks are plain HTML demos and work without the 3D scene.
-        wireKiosks(document, () => undefined);
+        stack(root);
       });
   }
 </script>

@@ -13,6 +13,7 @@
 //
 // Output, in public/journey/stills/:
 //   <stop>.webp       each stop, cropped to the scene beside the card (1008 x 900)
+//   <stop>-640.webp   the same, 640 wide, for 1x desktop screens
 //   poster.webp       the first stop, full frame, for wide screens (1440 x 900)
 //   poster-tall.webp  the first stop, full frame, for tall screens (780 x 1688)
 import { mkdir } from 'node:fs/promises';
@@ -52,7 +53,11 @@ for (const [index, id] of ids.entries()) {
   const shot = await wide.screenshot();
   if (index === 0 && wanted('poster')) await sharp(shot).webp({ quality: 70, effort: 6 }).toFile(file('poster.webp'));
   // The scene is framed to the right of the card; keep that part.
-  if (wanted(id)) await sharp(shot).extract({ left: 432, top: 0, width: 1008, height: 900 }).webp({ quality: 72, effort: 6 }).toFile(file(`${id}.webp`));
+  if (wanted(id)) {
+    const crop = () => sharp(shot).extract({ left: 432, top: 0, width: 1008, height: 900 });
+    await crop().webp({ quality: 72, effort: 6 }).toFile(file(`${id}.webp`));
+    await crop().resize(640).webp({ quality: 72, effort: 6 }).toFile(file(`${id}-640.webp`));
+  }
   console.log('captured', id);
 }
 await wide.close();

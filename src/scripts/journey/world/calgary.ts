@@ -4,10 +4,10 @@
 // and the Olympic Oval beside it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { seeded, softDot } from '../util';
+import { materialMaker, mergeStatic, seeded, softDot } from '../util';
 import { concrete } from './textures';
 
-const material = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...extra });
+const material = materialMaker(0.8);
 const shadowed = <T extends THREE.Object3D>(object: T) => { object.traverse((part) => { part.castShadow = part.receiveShadow = true; }); return object; };
 
 // A canvas of lit and dark windows, for towers and the tower's observation level.
@@ -49,7 +49,7 @@ export function calgaryTower(still = false) {
   const cauldron = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 1.6, 2.2, 16), material('#3a3a40', { metalness: 0.7, roughness: 0.4 }));
   cauldron.position.y = 159;
   group.add(shaft, ...ribs, flare, pod, roof, crown, cauldron);
-  shadowed(group);
+  mergeStatic(shadowed(group)); // the concrete; the torch joins below and stays separate
 
   // The torch: an additive flame and a glow sprite, plus a real light on the tower top.
   const flame = new THREE.Group();
@@ -137,12 +137,22 @@ export function skyline(spots: { x: number; z: number; height: number; width: nu
   const group = new THREE.Group();
   const facades = [windows(10, 30, 0.3, 3), windows(8, 36, 0.4, 7), windows(12, 24, 0.25, 11)].map((map) => material('#ffffff', { map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.35, roughness: 0.45, metalness: 0.35 }));
   const roofs = material('#3a3d44');
+  const plantMaterial = material('#8d9096', { metalness: 0.3, roughness: 0.6 });
   spots.forEach((spot, i) => {
     const tower = new THREE.Mesh(new THREE.BoxGeometry(spot.width, spot.height, spot.depth), [facades[i % 3], facades[i % 3], roofs, roofs, facades[i % 3], facades[i % 3]]);
     tower.position.set(spot.x, spot.height / 2, spot.z);
     group.add(tower);
+    // A parapet and rooftop plant (lift housing, cooling units), so the tops aren't bare.
+    const top = spot.height;
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(spot.width + 0.6, 1.2, spot.depth + 0.6), roofs);
+    parapet.position.set(spot.x, top + 0.3, spot.z);
+    const plant = new THREE.Mesh(new THREE.BoxGeometry(spot.width * 0.35, 3, spot.depth * 0.3), plantMaterial);
+    plant.position.set(spot.x + spot.width * (i % 2 ? 0.15 : -0.15), top + 1.5, spot.z);
+    const units = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.4, 2.2), plantMaterial);
+    units.position.set(spot.x - spot.width * (i % 2 ? 0.25 : -0.25), top + 0.7, spot.z + spot.depth * 0.2);
+    group.add(parapet, plant, units);
   });
-  return { group: shadowed(group), facades };
+  return { group: mergeStatic(shadowed(group)), facades };
 }
 
 /** A glass library in the spirit of the campus's modern buildings: a box of coloured panes. */

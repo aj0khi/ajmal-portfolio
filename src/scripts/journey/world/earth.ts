@@ -4,10 +4,10 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { flight, type StopId } from '../../../data/journey';
-import { fbm, seeded, smoothstep, softDot } from '../util';
+import { fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
 import { peaceBridge } from './calgary';
 import { biomes, biomeWeights, createLand, earthRoad, river, ROAD_WIDTH, type Ridge } from './route';
-import { asphalt as asphaltTexture, concrete, ripples } from './textures';
+import { asphalt as asphaltTexture, concrete, gravel, groundDetail, ripples } from './textures';
 import { buildSites } from './sites';
 import { createSky } from './sky';
 
@@ -68,7 +68,11 @@ export function createEarth(still: boolean) {
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  const terrain = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.95 }));
+  // The landscape's colours come from its vertices; a tiling detail map (about 5 m a tile)
+  // multiplies grain over them, so up close the grass isn't flat paint.
+  const detail = groundDetail();
+  detail.repeat.set(BOARD.width / 5, BOARD.depth / 5);
+  const terrain = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, flatShading: true, roughness: 0.95 }));
   terrain.receiveShadow = true;
   scene.add(terrain);
   // The fields beyond the board: a sheet with the board cut out of it (slightly overlapped),
@@ -76,14 +80,16 @@ export function createEarth(still: boolean) {
   const fields = new THREE.Shape([new THREE.Vector2(-6000, -6000), new THREE.Vector2(6000, -6000), new THREE.Vector2(6000, 6000), new THREE.Vector2(-6000, 6000)]);
   const inset = { x: BOARD.width / 2 - 6, z: BOARD.depth / 2 - 6 };
   fields.holes.push(new THREE.Path([new THREE.Vector2(-inset.x, -inset.z), new THREE.Vector2(-inset.x, inset.z), new THREE.Vector2(inset.x, inset.z), new THREE.Vector2(inset.x, -inset.z)]));
-  const outer = new THREE.Mesh(new THREE.ShapeGeometry(fields), new THREE.MeshStandardMaterial({ color: FIELD, roughness: 1 }));
+  const fieldDetail = groundDetail();
+  fieldDetail.repeat.set(0.2, 0.2); // the shape's texture coordinates are in metres
+  const outer = new THREE.Mesh(new THREE.ShapeGeometry(fields), new THREE.MeshStandardMaterial({ color: FIELD, map: fieldDetail, roughness: 1 }));
   outer.rotation.x = -Math.PI / 2;
   outer.position.set(BOARD.centre.x, -0.4, BOARD.centre.z);
   outer.receiveShadow = true;
   scene.add(outer);
 
   // The road: an asphalt ribbon with a dashed centre line, each built as one mesh.
-  const ribbon = (width: number, y: number, ranges: [number, number][], steps: number) => {
+  const ribbon = (width: number, y: number, ranges: [number, number][], steps: number, offset = 0) => {
     const vertices: number[] = []; const uvs: number[] = []; const indices: number[] = []; const frame = road.frameAt(0);
     ranges.forEach(([from, to]) => {
       const base = vertices.length / 3;
@@ -91,7 +97,8 @@ export function createEarth(still: boolean) {
         const t = from + (to - from) * (s / steps);
         road.frameAt(t, frame);
         const { position: p, right } = frame;
-        vertices.push(p.x - right.x * width / 2, y, p.z - right.z * width / 2, p.x + right.x * width / 2, y, p.z + right.z * width / 2);
+        const a = offset - width / 2; const b = offset + width / 2;
+        vertices.push(p.x + right.x * a, y, p.z + right.z * a, p.x + right.x * b, y, p.z + right.z * b);
         // Texture coordinates in road widths, so the asphalt never stretches along the bends.
         const v = (t * road.length) / width;
         uvs.push(0, v, 1, v);
@@ -111,7 +118,18 @@ export function createEarth(still: boolean) {
   const dashes: [number, number][] = [];
   for (let t = 0; t < 1; t += dashLength + dashGap) dashes.push([t, Math.min(1, t + dashLength)]);
   const paint = new THREE.Mesh(ribbon(0.15, 0.06, dashes, 2), new THREE.MeshStandardMaterial({ color: '#e8dcb8', roughness: 0.7 }));
-  scene.add(asphalt, paint);
+  // Solid edge lines, and gravel shoulders where the road runs on land (not over the bridge).
+  const edgeLines = [-1, 1].map((side) => new THREE.Mesh(ribbon(0.12, 0.055, [[0, 1]], 900, side * (ROAD_WIDTH / 2 - 0.25)), paint.material));
+  const onLand: [number, number][] = [[0, road.u(span[0])], [road.u(span[1]), 1]];
+  const stones = gravel();
+  stones.repeat.set(1, 1);
+  const shoulderMaterial = new THREE.MeshStandardMaterial({ map: stones, roughness: 1 });
+  const shoulders = [-1, 1].map((side) => {
+    const shoulder = new THREE.Mesh(ribbon(1.1, 0.025, onLand, 900, side * (ROAD_WIDTH / 2 + 0.5)), shoulderMaterial);
+    shoulder.receiveShadow = true;
+    return shoulder;
+  });
+  scene.add(asphalt, paint, ...edgeLines, ...shoulders);
 
   // The Bow: glacier-green water in its channel, sliding east, under a concrete road bridge,
   // with the Peace Bridge just downstream.
@@ -180,7 +198,7 @@ export function createEarth(still: boolean) {
     const peace = peaceBridge(river.width + 14);
     peace.position.copy(peaceAt);
     peace.rotation.y = Math.atan2(-river.slope(peaceX), 1); // its axis runs across the flow
-    scene.add(peace);
+    scene.add(mergeStatic(peace));
   }
 
   // The launch pad: a concrete deck, a lattice service tower and floodlights.
@@ -206,7 +224,7 @@ export function createEarth(still: boolean) {
   const arm = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.6, 1), steel);
   arm.position.set(3.6, 28, 0);
   tower.add(arm);
-  padGroup.add(tower);
+  padGroup.add(mergeStatic(tower));
   const flood = new THREE.SpotLight(0xfff0d8, 0, 90, 0.42, 0.6, 1.2);
   flood.position.set(20, 22, 18);
   flood.target.position.set(0, 12, 0);
@@ -240,7 +258,11 @@ export function createEarth(still: boolean) {
   // Spruce in the street and foothills, round trees on campus, sparse on the prairie, none in
   // the badlands (rocks instead).
   const random = seeded(19);
-  const spruce = new THREE.InstancedMesh(new THREE.ConeGeometry(1.6, 6, 7), new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 }), 1300);
+  // Spruce in three tiers of boughs, each narrower than the one below, inside the same 6 m.
+  const tiers = [[1.6, 3.2, -1.4], [1.25, 2.8, 0.2], [0.85, 2.4, 1.8]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 8).translate(0, y, 0));
+  const sprucePrism = mergeGeometries(tiers)!;
+  tiers.forEach((tier) => tier.dispose());
+  const spruce = new THREE.InstancedMesh(sprucePrism, new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 }), 1300);
   const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 }), 260);
   const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.28, 1.6, 6), new THREE.MeshStandardMaterial({ color: '#4a3527', roughness: 1 }), 1560);
   const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#b26a42', flatShading: true, roughness: 1 }), 320);

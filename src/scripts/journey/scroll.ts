@@ -32,8 +32,8 @@ export function createScroll(track: HTMLElement, reduced: boolean) {
     timeline.addLabel(`${stop.id}:end`);
   });
   const total = timeline.duration();
-  // One screen of scroll per unit of timeline; the extra screen is the last viewport itself.
-  track.style.height = `calc(${total + 1} * 100svh)`;
+  // The track's height (trackHeight) is in the markup: one screen of scroll per unit of
+  // timeline, so the timeline's length and the page's always agree.
 
   ScrollTrigger.config({ ignoreMobileResize: true });
   const trigger = ScrollTrigger.create({ trigger: track, start: 'top top', end: 'bottom bottom', scrub: true, animation: timeline });

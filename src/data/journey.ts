@@ -47,7 +47,7 @@ export const stops: JourneyStop[] = [
   { id: 'thread', name: 'The thread', world: 'earth', at: 190, drive: 1.4, dwell: 0.8, glide: 2, framing: { yaw: -0.5, pitch: 0.05, distance: 14, lift: 11, ahead: 60, toward: 20, fov: 52 }, tall: { fov: 64, lift: 14, toward: 26 }, sky: 1.15 },
   { id: 'soccer', name: 'Soccer Lab', world: 'earth', at: 245, drive: 1.1, dwell: 0.8, glide: 1.6, framing: right(30, 6, 0.3, 14, 26), tall: { lift: 0, ahead: 6, toward: 14, pitch: 0.4 }, sky: 1.5 },
   // Campus: the University of Calgary.
-  { id: 'societies', name: 'Societies', world: 'earth', at: 305, drive: 1.2, dwell: 0.8, glide: 1.8, framing: { yaw: 0.22, pitch: 0.14, distance: 19, lift: 4, ahead: 12, toward: 0, fov: 42 }, sky: 1.9 },
+  { id: 'societies', name: 'Societies', world: 'earth', at: 305, drive: 1.2, dwell: 0.8, glide: 1.8, framing: { yaw: 0.22, pitch: 0.14, distance: 23, lift: 4, ahead: 12, toward: -3, fov: 42 }, sky: 1.9 },
   { id: 'waybionic', name: 'WayBionic', world: 'earth', at: 352, drive: 1.1, dwell: 0.8, glide: 1.6, framing: left(24, 4, 0.2, -12), tall: { lift: 1 }, sky: 2.05 },
   { id: 'blackbox', name: 'BlackBox', world: 'earth', at: 390, drive: 1, dwell: 0.8, glide: 1.5, framing: right(14, 1.8, 0.25, 2, 8), sky: 2.15 },
   { id: 'lounge', name: 'Arcade', world: 'earth', at: 432, drive: 1, dwell: 0.8, glide: 1.5, framing: left(22, 3, 0.18, -12), tall: { lift: 1 }, sky: 2.3 },
@@ -59,6 +59,11 @@ export const stops: JourneyStop[] = [
   { id: 'southpoint', name: 'SouthPoint', world: 'moon', at: 0, drive: 7.5, dwell: 1, glide: 8, framing: { yaw: 0, pitch: 0, distance: 0, lift: 0, ahead: 0, toward: 0, fov: 42 }, sky: 4 },
   { id: 'next', name: 'The next wing', world: 'moon', at: 46, drive: 1.3, dwell: 1.2, glide: 2.4, framing: { yaw: 0.55, pitch: 0.1, distance: 13, lift: 7, ahead: 24, toward: -4, fov: 42 }, sky: 4 }
 ];
+
+// The scroll track's height: one screen per unit of drive and dwell, plus the last viewport
+// itself. The page sets it in its markup, so the page is already full length before the
+// scene loads and nothing below the journey jumps down when it does.
+export const trackHeight = `calc(${stops.reduce((sum, stop, i) => sum + (i > 0 ? stop.drive : 0) + stop.dwell, 0) + 1} * 100svh)`;
 
 // The stop the rocket flies to: the drive into it is the launch storyboard.
 export const FLIGHT = stops.findIndex((stop) => stop.id === 'southpoint');

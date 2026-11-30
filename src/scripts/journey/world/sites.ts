@@ -5,11 +5,11 @@
 import * as THREE from 'three';
 import { stops, type StopId } from '../../../data/journey';
 import { hashChain, motorBus, roverLoop, snakeBoard, waybionicArm, type Sculpture } from '../models/sculptures';
-import { seeded } from '../util';
+import { display, materialMaker, mergeStatic, sans, seeded } from '../util';
 import { bannerPole, banners } from './banners';
 import { calgaryTower, glassLibrary, olympicOval, saddledome, skyline } from './calgary';
 import { earthRoad, river, type Flat } from './route';
-import { brick, concrete, shingles, siding } from './textures';
+import { brick, concrete, corrugated, curtainWall, hazardStripes, shingles, siding } from './textures';
 
 // A stop's live parts: `update` runs while the stop is near (`active` 0..1, 1 = parked here);
 // `control` takes the card's sliders and buttons.
@@ -31,7 +31,7 @@ function outcomes(home: number, away: number) {
 }
 
 const metresOf = (id: StopId) => stops.find((stop) => stop.id === id)!.at;
-const material = (color: THREE.ColorRepresentation, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.82, ...extra });
+const material = materialMaker(0.82);
 
 function box(w: number, h: number, d: number, paint: THREE.Material | THREE.ColorRepresentation, x = 0, y = h / 2, z = 0) {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), paint instanceof THREE.Material ? paint : material(paint));
@@ -64,14 +64,14 @@ function signTexture(text: string, colors: { board: string; ink: string }, size:
     context.lineWidth = 6;
     context.strokeRect(10, 10, size[0] - 20, size[1] - 20);
     context.fillStyle = colors.ink;
-    context.font = `800 ${Math.round(size[1] * 0.5)}px "Big Shoulders", "Arial Narrow", sans-serif`;
+    context.font = `800 ${Math.round(size[1] * 0.5)}px ${display()}`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText(text, size[0] / 2, size[1] / 2 + 4);
     texture.needsUpdate = true;
   };
   draw();
-  document.fonts?.load('800 64px "Big Shoulders"').then(draw, () => undefined);
+  document.fonts?.load(`800 64px ${display()}`).then(draw, () => undefined);
   return texture;
 }
 
@@ -98,6 +98,13 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     group.add(box(3.6, 2.8, 0.2, '#cfc6b4', 2.2, 1.4, 4.05));
     [-2.6, 0].forEach((x) => { const pane = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.2, 0.1), windowGlow); pane.position.set(x, 2.8, 4.05); group.add(pane); });
     group.add(box(4, 0.08, 7, '#9a978f', 2.2, 0.05, 7.5));
+    // A brick chimney through the roof and a mailbox at the end of the driveway.
+    const chimneyBrick = brick('#7a3e32');
+    chimneyBrick.repeat.set(0.5, 1);
+    group.add(box(0.9, 3, 0.9, material('#ffffff', { map: chimneyBrick }), -2.8, 6.2, -1.6));
+    group.add(box(0.08, 1.1, 0.08, '#3a3a40', 4.6, 0.55, 10.6));
+    group.add(box(0.36, 0.3, 0.5, '#2f4f7a', 4.6, 1.2, 10.6));
+    mergeStatic(group);
     scene.add(group);
     flats.push({ at, radius: 16 });
     return group;
@@ -223,7 +230,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     van.add(box(2.24, 0.9, 1.44, '#2a2d35', 0, 2.1, 1.92)); // the windscreen stands proud of the body, so the faces never fight
     [-1.7, 1.7].forEach((z) => [-1.12, 1.12].forEach((x) => { const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 14), material('#1e1f23')); wheel.rotation.z = Math.PI / 2; wheel.position.set(x, 0.42, z); van.add(wheel); }));
     van.position.set(2.2, 0, 9.4);
-    hvac.add(van);
+    hvac.add(mergeStatic(van));
   }
 
   // ---------- Downtown: the skyline, the Calgary Tower, and the three road signs ----------
@@ -276,7 +283,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     board.position.y = 3.6;
     board.castShadow = true;
     group.add(board);
-    scene.add(group);
+    scene.add(mergeStatic(group));
     flats.push({ at, radius: 6 });
   });
 
@@ -294,14 +301,14 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const name = new THREE.Mesh(new THREE.PlaneGeometry(9, 1), material('#ffffff', { map: signTexture('University of Calgary', { board: '#e8dfc9', ink: '#8f2f24' }, [1024, 114]), roughness: 0.6 }));
     name.position.set(0, 8.4, 0.72);
     group.add(name);
-    scene.add(group);
+    scene.add(mergeStatic(group));
     flats.push({ at, radius: 26 });
     // The library, glass panes in campus colours, beside the gate.
     const library = glassLibrary();
     const libraryAt = earthRoad.beside(metresOf('societies') + 4, -30);
     library.position.copy(libraryAt);
     library.lookAt(earthRoad.beside(metresOf('societies') + 4, 0).setY(0));
-    scene.add(library);
+    scene.add(mergeStatic(library));
     flats.push({ at: libraryAt, radius: 24 });
     // A banner for every team, hackathon and business, two to a pole, on four poles lining the
     // approach to the gate. The poles alternate sides of the road, and on each side alternate
@@ -333,9 +340,13 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const formwork = concrete();
     formwork.repeat.set(6, 2);
     (lab.children[0] as THREE.Mesh).material = material('#ffffff', { map: formwork });
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(14, 5, 0.1), material('#1a2230', { emissive: '#bcd6ff', emissiveIntensity: 0.35, roughness: 0.2, metalness: 0.4 }));
+    const panes = curtainWall();
+    panes.repeat.set(2, 1);
+    const glass = new THREE.Mesh(new THREE.BoxGeometry(14, 5, 0.1), material('#ffffff', { map: panes, emissive: '#ffffff', emissiveMap: panes, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0.5 }));
     glass.position.set(-2, 3.6, 0.06);
-    lab.add(glass);
+    const labSign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.1), material('#ffffff', { map: signTexture('WayBionic Robotics', { board: '#e9e6df', ink: '#2c3a73' }, [1024, 125]), roughness: 0.6 }));
+    labSign.position.set(-2, 7.2, 0.07);
+    lab.add(glass, labSign);
     const bench = new THREE.Group();
     bench.add(box(3, 0.9, 1.4, '#3a3b40', 0, 0.45));
     // The WayBionic old arm, loaded from the team's MIT-licensed URDF and meshes.
@@ -355,14 +366,29 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     [-0.7, 0.7].forEach((x) => [-0.45, 0.45].forEach((z) => group.add(box(0.12, 0.62, 0.12, '#55575d', x, 0.37, z))));
     group.add(box(1.2, 0.9, 0.9, '#ea6a1f', 0, 1.26));
     group.add(box(1.22, 0.14, 0.92, '#1d1d20', 0, 1.26));
+    mergeStatic(group); // the cart, before the animated chain joins it
     const chain = hashChain();
     chain.object.position.y = 1.6;
     chain.object.scale.setScalar(1.5);
     group.add(chain.object);
     interactions.blackbox = fromSculpture(chain);
-    const dock = box(16, 7, 10, '#9d968a', 0, 3.5, -12);
-    group.add(dock);
-    group.add(box(4.5, 4, 0.12, '#2b2c31', -3, 2, -6.95));
+    // The loading dock: board-formed concrete, a slatted roll-up door, a hazard-striped
+    // bumper along the dock edge and the bay's number.
+    const dockWalls = concrete();
+    dockWalls.repeat.set(4, 2);
+    const dock = new THREE.Group();
+    dock.add(box(16, 7, 10, material('#ffffff', { map: dockWalls }), 0, 3.5, -12));
+    const slats = corrugated();
+    slats.center.set(0.5, 0.5);
+    slats.rotation = Math.PI / 2; // ribs run across a roll-up door
+    slats.repeat.set(1.5, 1);
+    dock.add(box(4.5, 4, 0.12, material('#c9ccd0', { map: slats, metalness: 0.4, roughness: 0.5 }), -3, 2, -6.95));
+    dock.add(box(4.9, 0.3, 0.2, '#3a3b40', -3, 4.15, -6.9));
+    dock.add(box(16, 0.45, 0.25, material('#ffffff', { map: hazardStripes() }), 0, 1.0, -6.88));
+    const bay = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), material('#ffffff', { map: signTexture('3', { board: '#f2c12e', ink: '#1d1d20' }, [256, 176]), roughness: 0.6 }));
+    bay.position.set(1.4, 3.4, -6.94);
+    dock.add(bay);
+    group.add(mergeStatic(dock));
     scene.add(group);
     flats.push({ at, radius: 14 });
   }
@@ -397,7 +423,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const domeAt = earthRoad.beside(metresOf('soccer') + 36, 82);
     dome.position.copy(domeAt);
     dome.lookAt(earthRoad.beside(metresOf('soccer') + 36, 0).setY(0));
-    scene.add(dome);
+    scene.add(mergeStatic(dome));
     flats.push({ at: domeAt, radius: 56 });
     const { group, at } = site(metresOf('soccer'), 32);
     const canvas = document.createElement('canvas');
@@ -438,7 +464,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
       const { home, draw, away } = outcomes(xg.home, xg.away);
       score.fillStyle = '#0d0f14';
       score.fillRect(0, 0, 680, 250);
-      score.font = '600 30px "Public Sans", system-ui, sans-serif';
+      score.font = `600 30px ${sans()}`;
       score.textBaseline = 'middle';
       [['Home', home, '#7fc4ad'], ['Draw', draw, '#bdb7aa'], ['Away', away, '#d8342c']].forEach(([label, share, colour], row) => {
         const y = 52 + row * 72;
@@ -461,7 +487,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     };
     board.position.set(0, 0, -17);
     group.add(board);
-    scene.add(group);
+    scene.add(mergeStatic(group));
     flats.push({ at, radius: 30 });
   }
 
@@ -472,7 +498,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(14, 1.6), material('#ffffff', { map: signTexture('Olympic Oval', { board: '#e8dfc9', ink: '#1f3b5a' }, [1024, 118]), roughness: 0.6 }));
     sign.position.set(0, 3.6, 18.12);
     group.add(sign);
-    scene.add(group);
+    scene.add(mergeStatic(group));
     flats.push({ at, radius: 48 });
   }
 
@@ -480,13 +506,20 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   // The rover team garage: a shed with the door rolled up, three motors on the bench inside.
   {
     const { group, at } = site(metresOf('garage'), -17);
-    const wall = material('#8b8f93', { metalness: 0.3, roughness: 0.6 });
-    group.add(box(16, 7, 0.3, wall, 0, 3.5, -12));
-    [-8, 8].forEach((x) => group.add(box(0.3, 7, 12, wall, x, 3.5, -6)));
-    group.add(box(16.4, 0.4, 12.4, '#6f7377', 0, 7.2, -6));
-    [-5, 5].forEach((x) => group.add(box(6, 7, 0.3, wall, x, 3.5, 0)));
-    group.add(box(4, 1.6, 0.3, wall, 0, 6.2, 0));
-    group.add(box(5, 0.9, 1.6, '#4a3a2c', 0, 0.45, -5));
+    const sheet = corrugated();
+    sheet.repeat.set(3, 1);
+    const wall = material('#ffffff', { map: sheet, metalness: 0.35, roughness: 0.55 });
+    const shed = new THREE.Group();
+    shed.add(box(16, 7, 0.3, wall, 0, 3.5, -12));
+    [-8, 8].forEach((x) => shed.add(box(0.3, 7, 12, wall, x, 3.5, -6)));
+    shed.add(box(16.4, 0.4, 12.4, '#6f7377', 0, 7.2, -6));
+    [-5, 5].forEach((x) => shed.add(box(6, 7, 0.3, wall, x, 3.5, 0)));
+    shed.add(box(4, 1.6, 0.3, '#a8322a', 0, 6.2, 0)); // the roller door, rolled up, in team red
+    const shedSign = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.05), material('#ffffff', { map: signTexture('Space Rover Team', { board: '#a8322a', ink: '#f3eee4' }, [1024, 215]), roughness: 0.6 }));
+    shedSign.position.set(5, 5.4, 0.16);
+    shed.add(shedSign);
+    shed.add(box(5, 0.9, 1.6, '#4a3a2c', 0, 0.45, -5));
+    group.add(mergeStatic(shed));
     // The three CAN motors on one bus, with data pulses running along the cable.
     const bus = motorBus();
     bus.object.position.set(0.3, 0.9, -5);
@@ -505,6 +538,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const random = seeded(41);
     const sandstone = material('#c07a4c', { flatShading: true });
     const cap = material('#6b4a36', { flatShading: true });
+    const yard = new THREE.Group(); // the rock, merged once laid out
     for (let i = 0; i < 9; i += 1) {
       const angle = random() * Math.PI * 2; const r = 6 + random() * 16; const h = 3 + random() * 6;
       const column = new THREE.Mesh(new THREE.CylinderGeometry(0.5 + random() * 0.4, 1.1 + random() * 0.6, h, 7), sandstone);
@@ -513,20 +547,21 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
       const top = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.1, 0.6, 7), cap);
       top.position.set(column.position.x, h + 0.2, column.position.z);
       top.castShadow = true;
-      group.add(column, top);
+      yard.add(column, top);
     }
     for (let i = 0; i < 18; i += 1) {
       const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3 + random() * 0.9), sandstone);
       rock.position.set((random() - 0.5) * 30, 0.2, (random() - 0.5) * 22 - 4);
       rock.rotation.set(random(), random(), random());
       rock.castShadow = true;
-      group.add(rock);
+      yard.add(rock);
     }
     [[-3, 2], [2, -1], [5, 4]].forEach(([x, z]) => {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.75, 12), material('#ff7a1f'));
       cone.position.set(x, 0.38, z);
-      group.add(cone);
+      yard.add(cone);
     });
+    group.add(mergeStatic(yard));
     // The high-school rover, sonar cone out front, steering around the pillars on its own.
     const rover = roverLoop();
     rover.object.position.set(-1, 0, 0);

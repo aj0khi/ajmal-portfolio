@@ -3,6 +3,7 @@
 // logo yet, so its banner keeps a simple mark drawn for this site, as does any banner whose
 // logo hasn't loaded.
 import * as THREE from 'three';
+import { display } from '../util';
 
 type Mark = (c: CanvasRenderingContext2D, x: number, y: number, s: number) => void;
 
@@ -39,7 +40,7 @@ const marks: Record<string, Mark> = {
   },
   // Code brackets.
   code: (c, x, y, s) => {
-    c.font = `800 ${Math.round(s * 0.62)}px "Big Shoulders", "Arial Narrow", sans-serif`;
+    c.font = `800 ${Math.round(s * 0.62)}px ${display()}`;
     c.textAlign = 'center'; c.textBaseline = 'middle';
     c.fillText('</>', x, y);
   },
@@ -115,7 +116,7 @@ export function bannerTexture(spec: BannerSpec) {
     if (ready && spec.logoHasName) { contain(c, logo, 30, 60, 196, 392); texture.needsUpdate = true; return; }
     if (ready) contain(c, logo, 34, 56, 188, 228);
     else marks[spec.mark](c, 128, 170, 190);
-    c.font = '800 44px "Big Shoulders", "Arial Narrow", sans-serif';
+    c.font = `800 44px ${display()}`;
     c.textAlign = 'center'; c.textBaseline = 'alphabetic';
     // Wrap the name onto as many lines as it needs.
     const words = spec.name.split(' '); const lines: string[] = [];
@@ -124,7 +125,7 @@ export function bannerTexture(spec: BannerSpec) {
     texture.needsUpdate = true;
   };
   draw();
-  document.fonts?.load('800 44px "Big Shoulders"').then(draw, () => undefined);
+  document.fonts?.load(`800 44px ${display()}`).then(draw, () => undefined);
   if (logo) { logo.decoding = 'async'; logo.onload = draw; logo.src = spec.logo!; }
   return texture;
 }

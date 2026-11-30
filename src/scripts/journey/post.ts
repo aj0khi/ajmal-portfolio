@@ -69,6 +69,8 @@ export function createPost(renderer: THREE.WebGLRenderer) {
 
   const BLUR_PX = 1.8; // per tap at full blur, so the far edges blur by about 7px
   return {
+    /** The off-screen buffer the scene draws into, so shaders can be compiled for it ahead. */
+    target,
     setSize(width: number, height: number, pixelRatio: number) {
       composer.setPixelRatio(pixelRatio);
       composer.setSize(width, height);
