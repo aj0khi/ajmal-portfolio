@@ -76,6 +76,30 @@ button { font: inherit; color: inherit; }
 
 .j-track { position: relative; z-index: 1; pointer-events: none; }
 
+/* ---------- Pre-flight (loading) ----------
+   Over the blurred poster while the world loads; the page can't scroll until it lifts. */
+.j-loader { display: none; }
+.gl .j-loader { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--gutter); background: rgba(7, 9, 14, 0.62); -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1); transition: opacity 700ms var(--ease), visibility 0s linear 700ms; }
+.gl .j-loader.is-gone { opacity: 0; visibility: hidden; }
+html.is-loading { overflow: hidden; }
+.j-loader-panel { width: min(30rem, 100%); }
+.j-loader-kicker { font: 500 0.8rem/1 var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--sodium); }
+.j-loader-stage { margin-top: 0.9rem; font: 800 clamp(2.2rem, 5vw, 3.4rem)/0.95 var(--display); text-wrap: balance; }
+/* The road: asphalt with a dashed centre line, the amber travelled stretch, and the rover. */
+.j-loader-road { position: relative; height: 0.5rem; margin-top: 2.4rem; border-radius: 1px; background: #1d2029 repeating-linear-gradient(90deg, transparent 0 10px, rgba(243, 238, 228, 0.35) 10px 18px) 0 50% / 100% 1px no-repeat; }
+.j-loader-fill { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(242, 165, 65, 0.35), var(--sodium)); transform: scaleX(0); transform-origin: 0 50%; transition: transform 500ms var(--ease); }
+.j-loader-car { position: absolute; inset: auto 0 calc(100% + 2px); display: flex; justify-content: flex-end; transform: translateX(calc((var(--progress, 0) - 1) * 100%)); transition: transform 500ms var(--ease); }
+.j-loader-car svg { margin-right: -20px; fill: var(--chalk); }
+.j-loader-wheels circle { fill: var(--asphalt); stroke: var(--chalk); stroke-width: 1.6; stroke-dasharray: 3 2; transform-box: fill-box; transform-origin: center; animation: wheel 0.8s linear infinite; }
+@keyframes wheel { to { transform: rotate(360deg); } }
+.j-loader-meta { display: flex; justify-content: space-between; margin-top: 0.8rem; font: 500 0.8rem/1 var(--mono); color: var(--chalk-dim); }
+.j-loader-pct { font-variant-numeric: tabular-nums; color: var(--sodium); }
+.j-loader-steps { display: flex; flex-wrap: wrap; gap: 0.5rem 1.2rem; margin-top: 1.8rem; font-size: 0.82rem; color: var(--chalk-dim); }
+.j-loader-steps li { display: flex; align-items: center; gap: 0.45rem; transition: color 300ms ease; }
+.j-loader-steps li::before { content: ''; width: 0.45rem; height: 0.45rem; border-radius: 50%; box-shadow: inset 0 0 0 1px var(--chalk-dim); transition: background-color 300ms ease, box-shadow 300ms ease; }
+.j-loader-steps li.is-done { color: var(--chalk); }
+.j-loader-steps li.is-done::before { background: var(--sodium); box-shadow: 0 0 0 3px rgba(242, 165, 65, 0.2); }
+
 /* ---------- Stop cards ----------
    Without JavaScript (or if the journey fails) the cards are an ordinary stacked page. The
    fixed, scroll-driven layout only switches on in `.gl .journey:not(.is-static)`, below. */
@@ -166,6 +190,10 @@ html:has(dialog[open]) { overflow: hidden; }
 .trip-stops::before { content: ''; position: absolute; left: 0.6rem; right: 0.6rem; top: 50%; height: 1px; background: var(--line); }
 .trip-stops button { position: relative; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; padding: 0; background: none; border: 0; cursor: pointer; }
 .trip-stops button::before { content: ''; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: var(--asphalt-2); box-shadow: inset 0 0 0 1px var(--chalk-dim); transition: background-color 200ms ease, box-shadow 200ms ease, transform 200ms var(--ease-out); }
+.trip-stops button::after { content: attr(data-label); position: absolute; bottom: calc(100% + 0.55rem); left: 50%; padding: 0.3rem 0.55rem; white-space: nowrap; font: 600 0.75rem/1 var(--sans); color: var(--chalk); background: rgba(8, 10, 15, 0.82); border: 1px solid var(--line); border-radius: 2px; opacity: 0; translate: -50% 4px; pointer-events: none; transition: opacity 150ms ease, translate 200ms var(--ease-out); }
+/* A stop's name rises above its dot on hover or keyboard focus. */
+.trip-stops button:focus-visible::after { opacity: 1; translate: -50% 0; }
+@media (hover: hover) and (pointer: fine) { .trip-stops button:hover::after { opacity: 1; translate: -50% 0; } }
 .trip-stops button[aria-current]::before { background: var(--sodium); box-shadow: 0 0 0 4px rgba(242, 165, 65, 0.22); transform: scale(1.3); }
 @media (hover: hover) and (pointer: fine) { .trip-stops button:hover::before { box-shadow: inset 0 0 0 1px var(--chalk); transform: scale(1.3); } }
 
@@ -234,6 +262,7 @@ html:has(dialog[open]) { overflow: hidden; }
   .gl .journey:not(.is-static) .j-card > * { transform: none; }
   .j-cue i::after { animation: none; }
   .j-canvas, .j-mark, .j-btn { transition: none; }
+  .j-loader-wheels circle { animation: none; }
 }
 
 /* ---------- 404 ---------- */

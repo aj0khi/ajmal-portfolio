@@ -38,7 +38,7 @@ async function open(viewport, deviceScaleFactor) {
   await page.goto(base, { waitUntil: 'networkidle' });
   await page.waitForFunction(() => window.__journey);
   // Only the scene: no cards, chrome, scrim or grain in the photograph.
-  await page.addStyleTag({ content: '.j-cards, .trip, .j-bar, .j-scrim, .j-grain, .j-flash, astro-dev-toolbar { visibility: hidden !important; }' });
+  await page.addStyleTag({ content: '.j-cards, .trip, .j-bar, .j-scrim, .j-grain, .j-flash, .j-loader, astro-dev-toolbar { visibility: hidden !important; }' });
   return page;
 }
 // Park the journey at a stop directly, without the glide that scrolling would play.

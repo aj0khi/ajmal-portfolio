@@ -4,12 +4,13 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { wireControls, wireKiosks } from './controls';
 import { createDirector } from './director';
+import type { Loader } from './loader';
 import { createPost } from './post';
 import { frameWatch, guessTier, tierNames, tiers, type Tier } from './quality';
 import { createScroll } from './scroll';
 import { createUi } from './ui';
 
-export function startJourney(root: HTMLElement) {
+export async function startJourney(root: HTMLElement, loader?: Loader) {
   const canvas = root.querySelector<HTMLCanvasElement>('[data-journey-canvas]');
   const track = root.querySelector<HTMLElement>('[data-journey-track]');
   if (!canvas || !track) throw new Error('journey markup missing');
@@ -24,7 +25,16 @@ export function startJourney(root: HTMLElement) {
   // Build the world before the scroll engine: if anything here throws, nothing has hooked the
   // page's wheel, touch or keys yet, and the static fallback stays an ordinary page.
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-  const director = createDirector(reducedMotion.matches);
+  // The models and photographs load through three.js's shared loading manager; the loading
+  // screen counts them. They're all asked for while the worlds are built, so "all loaded" only
+  // counts once building is over.
+  let worldsBuilt = false;
+  const files = { loaded: 0, total: 0 };
+  THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => { files.loaded = loaded; files.total = total; loader?.assets(loaded, total); };
+  THREE.DefaultLoadingManager.onLoad = () => { if (worldsBuilt) loader?.step('assets'); };
+  const director = await createDirector(reducedMotion.matches, (world) => loader?.step(world));
+  worldsBuilt = true;
+  if (files.loaded >= files.total) loader?.step('assets');
   // A soft studio environment, so the rover's metal and the glass have something to reflect.
   // Kept faint: the sun and sky do the lighting; space gets none, so its night sides stay black.
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -37,6 +47,8 @@ export function startJourney(root: HTMLElement) {
   earthScene.environmentIntensity = 0.3;
   moonScene.environmentIntensity = 0.08;
   const scroll = createScroll(track, reducedMotion.matches);
+  // No driving off until the loading screen lifts.
+  if (loader) { scroll.pause(true); loader.whenReady(() => scroll.pause(false)); }
   const ui = createUi(root, scroll);
   wireControls(root, director.control);
   wireKiosks(document, scroll.pause);
@@ -108,6 +120,7 @@ export function startJourney(root: HTMLElement) {
   let last = performance.now();
   let ready = false;
   let shift = 0;
+  const sway = { x: 0, y: 0 };
   let cardHeight = 0;
   const stacked = matchMedia('(max-width: 899px), (orientation: portrait)');
   let focus = 0.45;
@@ -128,6 +141,20 @@ export function startJourney(root: HTMLElement) {
       shown = p;
     }
     const out = director.frame(p, now / 1000, dt, camera, pointer);
+    // Parallax: the camera drifts a little with the cursor and turns back toward what it was
+    // looking at, so near things slide against far ones and the model reads as solid. Eased,
+    // hover-only, and off with reduced motion.
+    const aimX = pointer && !cuts ? pointer.x : 0;
+    const aimY = pointer && !cuts ? pointer.y : 0;
+    const follow = 1 - Math.exp(-dt * 2.5);
+    sway.x += (aimX - sway.x) * follow;
+    sway.y += (aimY - sway.y) * follow;
+    if (Math.abs(sway.x) + Math.abs(sway.y) > 0.001) {
+      camera.translateX(sway.x * 0.7);
+      camera.translateY(sway.y * 0.4);
+      camera.rotateY((sway.x * 0.7) / 18);
+      camera.rotateX((-sway.y * 0.4) / 18);
+    }
     const card = ui.update(out.flash, out.km);
     // Make room for the card without re-aiming the camera: shift the projection itself,
     // right on wide screens (card on the left), up on tall ones (card along the bottom), by
@@ -192,5 +219,5 @@ export function startJourney(root: HTMLElement) {
   const patience = new Promise((resolve) => setTimeout(resolve, 4000));
   Promise.race([compiled, patience])
     .catch((error: unknown) => console.warn('shader precompile', error))
-    .finally(() => { ready = true; root.classList.add('is-live'); });
+    .finally(() => { ready = true; root.classList.add('is-live'); loader?.step('shaders'); });
 }

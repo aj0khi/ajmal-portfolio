@@ -96,6 +96,27 @@ const DEG = (180 / Math.PI).toFixed(4);
   </header>
 
   <main class="journey" data-journey>
+    <!-- Pre-flight: shown only where the 3D journey runs, until its world is loaded. -->
+    <div class="j-loader" data-loader role="progressbar" aria-label="Loading the journey" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+      <div class="j-loader-panel">
+        <p class="j-loader-kicker">Driveway to the Moon</p>
+        <p class="j-loader-stage" data-loader-stage aria-live="polite">Fuelling the engine</p>
+        <div class="j-loader-road" aria-hidden="true">
+          <span class="j-loader-fill" data-loader-fill></span>
+          <span class="j-loader-car">
+            <svg viewBox="0 0 40 26" width="40" height="26"><path d="M24 4h2v6h-2z M21 2h8v3h-8z" /><rect x="6" y="10" width="26" height="7" rx="1.5" /><g class="j-loader-wheels"><circle cx="10" cy="20" r="3.4" /><circle cx="19" cy="20" r="3.4" /><circle cx="28" cy="20" r="3.4" /></g></svg>
+          </span>
+        </div>
+        <p class="j-loader-meta"><span class="j-loader-pct"><span data-loader-pct>0</span>%</span><span>384,400 km to go</span></p>
+        <ol class="j-loader-steps">
+          <li data-step="engine">Engine</li>
+          <li data-step="calgary">Calgary</li>
+          <li data-step="space">Orbit and Moon</li>
+          <li data-step="assets">Models and photographs</li>
+          <li data-step="shaders">Shaders</li>
+        </ol>
+      </div>
+    </div>
     <div class="j-stage" aria-hidden="true">
       <canvas class="j-canvas" data-journey-canvas></canvas>
       <div class="j-scrim" data-scrim style="--show:1"></div>
@@ -227,7 +248,7 @@ const DEG = (180 / Math.PI).toFixed(4);
       <p class="trip-odo" aria-hidden="true"><span class="trip-km" data-km>0.0</span><span class="trip-unit">km</span></p>
       <p class="trip-name" data-stop-name aria-hidden="true">{stops[0].name}</p>
       <ol class="trip-stops">
-        {stops.map((stop, index) => <li><button type="button" data-go={index} aria-label={stop.name} title={stop.name}></button></li>)}
+        {stops.map((stop, index) => <li><button type="button" data-go={index} aria-label={stop.name} data-label={stop.name}></button></li>)}
       </ol>
     </nav>
   </main>
@@ -256,6 +277,7 @@ const DEG = (180 / Math.PI).toFixed(4);
 
 <script>
   import { wireKiosks } from '../scripts/journey/controls';
+  import { createLoader } from '../scripts/journey/loader';
 
   // The world (three.js and the scene code) loads as its own chunk, so the title card and the
   // poster paint first. If it can't load or can't start, or the head script found no usable
@@ -275,10 +297,12 @@ const DEG = (180 / Math.PI).toFixed(4);
   };
   if (root && !document.documentElement.classList.contains('gl')) stack(root);
   else if (root) {
+    const loader = createLoader();
     import('../scripts/journey/main')
-      .then(({ startJourney }) => startJourney(root))
+      .then(({ startJourney }) => { loader.step('engine'); return startJourney(root, loader); })
       .catch((error: unknown) => {
         console.error(error);
+        loader.abort();
         stack(root);
       });
   }

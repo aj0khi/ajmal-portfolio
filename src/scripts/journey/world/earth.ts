@@ -250,7 +250,14 @@ export function createEarth(still: boolean) {
     glow.scale.setScalar(4.5);
     scene.add(glow);
   });
-  scene.add(poles, heads);
+  // Pools of sodium light on the road under each lamp, fading with them at dawn.
+  const poolMaterial = new THREE.MeshBasicMaterial({ map: softDot(), color: '#ffb257', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2), poolMaterial, lamps.length);
+  lamps.forEach(({ metres, side }, i) => {
+    pools.setMatrixAt(i, matrix.compose(road.beside(metres, side * (ROAD_WIDTH / 2 - 0.6)).setY(0.09), quaternion, scale));
+  });
+  pools.renderOrder = 1;
+  scene.add(poles, heads, pools);
   const porch = new THREE.PointLight(0xffc27a, 0, 18, 1.6);
   porch.position.copy(road.beside(8, -12)).setY(3);
   scene.add(porch);
@@ -355,6 +362,7 @@ export function createEarth(still: boolean) {
       const lamps = sky.state.lamps;
       lampHead.emissiveIntensity = 0.2 + lamps * 2.4;
       glowMaterial.opacity = lamps * 0.8;
+      poolMaterial.opacity = lamps * 0.32;
       porch.intensity = lamps * 60;
       flood.intensity = rocketLit * 300;
       sites.update(lamps);

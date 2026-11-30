@@ -16,11 +16,20 @@ import { clamp, easeIn, easeInOut, easeOut, lerp, range, smoothstep } from './ut
 const UP = new THREE.Vector3(0, 1, 0);
 const LAUNCH = FLIGHT - 1;
 
-// `still` is prefers-reduced-motion: no camera shake, body bob or plume flicker.
-export function createDirector(still: boolean) {
+// A pause between build stages, so the loading screen can paint its progress.
+const breathe = () => new Promise((resolve) => setTimeout(resolve, 16));
+
+// `still` is prefers-reduced-motion: no camera shake, body bob or plume flicker. `built` hears
+// as each world is finished, for the loading screen.
+export async function createDirector(still: boolean, built: (world: 'calgary' | 'space') => void = () => undefined) {
+  await breathe();
   const earth = createEarth(still);
+  built('calgary');
+  await breathe();
   const space = createSpace();
   const moon = createMoon(space.textures);
+  built('space');
+  await breathe();
   const rover = createRover();
   const rocket = createRocket();
   const smoke = createSmoke(700, 0xd9cfc8, 0xffb36b);

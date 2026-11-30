@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { stops, type StopId } from '../../../data/journey';
 import { hashChain, motorBus, roverLoop, snakeBoard, waybionicArm, type Sculpture } from '../models/sculptures';
-import { display, materialMaker, mergeStatic, sans, seeded } from '../util';
+import { display, materialMaker, mergeStatic, sans, seeded, softDot } from '../util';
 import { bannerPole, banners } from './banners';
 import { calgaryTower, glassLibrary, olympicOval, saddledome, skyline } from './calgary';
 import { earthRoad, river, type Flat } from './route';
@@ -80,6 +80,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   const always: ((time: number, dt: number) => void)[] = [];
   const flats: Flat[] = [];
   const interactions: Partial<Record<StopId, Interaction>> = {};
+  const chimneys: THREE.Vector3[] = [];
   const windowGlow = material('#2a2a30', { emissive: '#ffc77a', emissiveIntensity: 1 });
 
   // ---------- The street ----------
@@ -103,8 +104,10 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     chimneyBrick.repeat.set(0.5, 1);
     group.add(box(0.9, 3, 0.9, material('#ffffff', { map: chimneyBrick }), -2.8, 6.2, -1.6));
     group.add(box(0.08, 1.1, 0.08, '#3a3a40', 4.6, 0.55, 10.6));
-    group.add(box(0.36, 0.3, 0.5, '#2f4f7a', 4.6, 1.2, 10.6));
+    group.add(box(0.36, 0.3, 0.5, '#33363c', 4.6, 1.2, 10.6));
     mergeStatic(group);
+    group.updateMatrixWorld(true);
+    chimneys.push(group.localToWorld(new THREE.Vector3(-2.8, 7.8, -1.6)));
     scene.add(group);
     flats.push({ at, radius: 16 });
     return group;
@@ -113,6 +116,44 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   house(54, 13, '#c9b49a');
   house(66, -13, '#b9c2c4');
   house(112, -13, '#d3c7a4'); // clear of the Bow's bank
+
+  // A small flock wheeling over town in a loose V, wings beating, gliding now and then.
+  // Each wing is its own instance so the pair can beat up and down together.
+  {
+    const BIRDS = 9;
+    const wingShape = (tip: number) => {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.35, tip, 0, -0.05, 0, 0, -0.3], 3));
+      return geometry;
+    };
+    const feathers = new THREE.MeshBasicMaterial({ color: '#1c1d24', side: THREE.DoubleSide });
+    const wings = [wingShape(-1.1), wingShape(1.1)].map((shape) => new THREE.InstancedMesh(shape, feathers, BIRDS));
+    wings.forEach((wing) => { wing.frustumCulled = false; scene.add(wing); });
+    const bird = new THREE.Object3D();
+    const beat = new THREE.Matrix4(); const matrix = new THREE.Matrix4();
+    const head = new THREE.Vector3();
+    const centre = earthRoad.beside(230, 0);
+    const fly = (time: number) => {
+      const lap = time * 0.05;
+      head.set(centre.x + Math.cos(lap) * 120, 58 + Math.sin(lap * 3) * 6, centre.z + Math.sin(lap) * 160);
+      const heading = Math.atan2(-Math.sin(lap) * 120, Math.cos(lap) * 160);
+      for (let b = 0; b < BIRDS; b += 1) {
+        const rank = Math.ceil(b / 2); const side = b === 0 ? 0 : b % 2 ? -1 : 1;
+        bird.position.copy(head).setY(head.y - rank * 0.4);
+        bird.rotation.set(0, heading, 0);
+        bird.translateZ(-rank * 3.2);
+        bird.translateX(side * rank * 2.6);
+        bird.scale.setScalar(1.3);
+        bird.updateMatrix();
+        const glide = Math.sin(time * 0.7 + b) > 0.6 ? 0.12 : 1;
+        const flap = Math.sin(time * 9 + b * 0.9) * 0.55 * glide;
+        wings.forEach((wing, w) => wing.setMatrixAt(b, matrix.multiplyMatrices(bird.matrix, beat.makeRotationZ(w === 0 ? -flap : flap))));
+      }
+      wings.forEach((wing) => { wing.instanceMatrix.needsUpdate = true; });
+    };
+    fly(0);
+    if (!still) always.push(fly);
+  }
 
   // Chinook Clean: a neighbour's driveway, half washed, with the pressure-washer trailer.
   {
@@ -570,6 +611,38 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     interactions.mars = fromSculpture(rover);
     scene.add(group);
     flats.push({ at, radius: 22 });
+  }
+
+  // Wood smoke from the chimneys (every house is built by now) on a cold Calgary morning: soft puffs that rise, drift east
+  // on the breeze, spread and fade. One set of points for every chimney.
+  {
+    const PUFFS = 12;
+    const count = chimneys.length * PUFFS;
+    const positions = new Float32Array(count * 3);
+    const colours = new Float32Array(count * 4);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new THREE.BufferAttribute(colours, 4));
+    const smoke = new THREE.Points(geometry, new THREE.PointsMaterial({ size: 2.6, map: softDot(), vertexColors: true, transparent: true, depthWrite: false }));
+    smoke.frustumCulled = false;
+    scene.add(smoke);
+    const drift = (time: number) => {
+      chimneys.forEach((top, c) => {
+        for (let k = 0; k < PUFFS; k += 1) {
+          const i = c * PUFFS + k;
+          const age = (time * 0.12 + k / PUFFS + c * 0.37) % 1; // 0 at the chimney, 1 gone
+          positions[i * 3] = top.x + age * age * 7 + Math.sin(time * 0.6 + k) * 0.25 * age;
+          positions[i * 3 + 1] = top.y + age * 6.5;
+          positions[i * 3 + 2] = top.z + Math.cos(time * 0.5 + k * 1.7) * 0.3 * age;
+          const shade = 0.78 - age * 0.12;
+          colours.set([shade, shade, shade * 1.04, Math.sin(Math.PI * Math.min(1, age * 1.4)) * 0.32 * (1 - age)], i * 4);
+        }
+      });
+      geometry.attributes.position.needsUpdate = true;
+      geometry.attributes.color.needsUpdate = true;
+    };
+    drift(0);
+    if (!still) always.push(drift);
   }
 
   return {
