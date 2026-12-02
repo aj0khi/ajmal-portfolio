@@ -8,9 +8,15 @@ import '../styles/kiosks.css';
 interface Props {
   title: string;
   description: string;
+  /** The page's one true address, for search engines (homepage only for now). */
+  canonical?: string;
+  /** An absolute image URL for link previews. */
+  image?: string;
+  /** Open Graph type: `website` by default, `profile` for a page about a person. */
+  type?: 'website' | 'profile';
 }
 
-const { title, description } = Astro.props;
+const { title, description, canonical, image, type = 'website' } = Astro.props;
 ---
 
 <!doctype html>
@@ -22,9 +28,17 @@ const { title, description } = Astro.props;
     <meta name="theme-color" content="#0b0e15" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    {canonical && <link rel="canonical" href={canonical} />}
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={type} />
+    {canonical && <meta property="og:url" content={canonical} />}
+    {image && <meta property="og:image" content={image} />}
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    {image && <meta name="twitter:image" content={image} />}
+    <slot name="head" />
     <!-- Self-hosted at build time (astro.config.mjs), with size-matched fallbacks so text
          doesn't jump when a font arrives. Only the faces above the fold are preloaded. -->
     <Font cssVariable="--font-display" preload />

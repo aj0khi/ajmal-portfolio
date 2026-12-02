@@ -14,6 +14,7 @@ import SignatureKiosk from '../components/site/SignatureKiosk.astro';
 import { stops, trackHeight, type StopId } from '../data/journey';
 import { contact, roadmap, societies } from '../data/profile';
 import { armJoints } from '../data/arm';
+import { headshot, paper, profilePage, profiles, site } from '../data/identity';
 
 const projects = new Map((await getCollection('projects')).map((entry) => [entry.id, entry.data]));
 const project = (id: string) => projects.get(id)!;
@@ -85,7 +86,9 @@ const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
 const DEG = (180 / Math.PI).toFixed(4);
 ---
 
-<JourneyLayout title="Ajmal Khidri — Driveway to the Moon" description="Ride along with a rover from a Calgary driveway, through campus, onto a rocket and down at the Moon's south pole. Each stop is a piece of Ajmal Khidri's work.">
+<JourneyLayout title="Ajmal Khidri — Driveway to the Moon" description="University of Calgary CS student writing robotics software for WayBionic and the Schulich Space Rover Team. Hackathon builds and a plasma-physics preprint." canonical={site} image={headshot} type="profile">
+  <!-- Rendered into the static HTML, so search engines read it without running scripts. -->
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(profilePage, null, 2)} />
   <a class="j-skip" href="#arrival">Skip the drive</a>
   <header class="j-bar">
     <a class="j-mark" href="/" aria-label="AK, Ajmal Khidri: back to the driveway">AK</a>
@@ -259,9 +262,18 @@ const DEG = (180 / Math.PI).toFixed(4);
     <ul>
       <li><a href={`mailto:${contact.email}`}>{contact.email}</a></li>
       <li><a href={contact.resume} download>Resume</a></li>
-      <li><a href={contact.github} target="_blank" rel="noreferrer">GitHub</a></li>
-      <li><a href={contact.linkedin} target="_blank" rel="noreferrer">LinkedIn</a></li>
       <li><a href="/">Back to the driveway</a></li>
+    </ul>
+    <div class="arrival-research">
+      <h3 id="research-title">Research</h3>
+      <p class="arrival-paper">
+        <a href={paper.doi} target="_blank" rel="noreferrer">{paper.title}</a>
+        <span>Preprint, {paper.year}</span>
+        <a class="arrival-pdf" href={paper.pdf}>PDF</a>
+      </p>
+    </div>
+    <ul class="arrival-profiles" aria-label="Profiles">
+      {profiles.map((profile) => <li><a href={profile.url} target="_blank" rel="me noreferrer">{profile.name}</a></li>)}
     </ul>
   </section>
 
