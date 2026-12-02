@@ -14,7 +14,7 @@ import SignatureKiosk from '../components/site/SignatureKiosk.astro';
 import { stops, trackHeight, type StopId } from '../data/journey';
 import { contact, roadmap, societies } from '../data/profile';
 import { armJoints } from '../data/arm';
-import { headshot, paper, profilePage, profiles, site } from '../data/identity';
+import { paper, portrait, profilePage, profiles, site } from '../data/identity';
 
 const projects = new Map((await getCollection('projects')).map((entry) => [entry.id, entry.data]));
 const project = (id: string) => projects.get(id)!;
@@ -86,7 +86,7 @@ const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
 const DEG = (180 / Math.PI).toFixed(4);
 ---
 
-<JourneyLayout title="Ajmal Khidri — Driveway to the Moon" description="University of Calgary CS student writing robotics software for WayBionic and the Schulich Space Rover Team. Hackathon builds and a plasma-physics preprint." canonical={site} image={headshot} type="profile">
+<JourneyLayout title="Ajmal Khidri — Driveway to the Moon" description="University of Calgary CS student writing robotics software for WayBionic and the Schulich Space Rover Team. Hackathon builds and a plasma-physics preprint." canonical={site} image={portrait.url} type="profile">
   <!-- Rendered into the static HTML, so search engines read it without running scripts. -->
   <script slot="head" type="application/ld+json" set:html={JSON.stringify(profilePage, null, 2)} />
   <a class="j-skip" href="#arrival">Skip the drive</a>
@@ -135,7 +135,7 @@ const DEG = (180 / Math.PI).toFixed(4);
       <section class="j-card j-card-title" data-card="home" aria-labelledby="j-home" style="--show:1">
         <img class="j-still" {...still('home')} />
         <script is:inline>if (!document.documentElement.classList.contains('gl')) { var first = document.currentScript.previousElementSibling; first.fetchPriority = 'high'; first.loading = 'eager'; }</script>
-        <p class="j-place" style="--i:0">Calgary, before sunrise</p>
+        <p class="j-place j-intro" style="--i:0"><img class="j-portrait" src={portrait.src} alt="Ajmal Khidri" width={portrait.width} height={portrait.height} decoding="async" />Calgary, before sunrise</p>
         <h1 id="j-home" class="j-title" style="--i:1">Systems that&nbsp;move.</h1>
         <p class="j-lede" style="--i:2">I'm Ajmal Khidri, a Computer Science student at the University of Calgary. I write robotics software, run the tech for a Calgary HVAC company, and own a power-washing business. Ride along from my driveway to the Moon.</p>
         <div class="j-actions" style="--i:3">

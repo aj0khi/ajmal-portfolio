@@ -2,7 +2,8 @@
 // ProfilePage with a Person) and the profiles it links. The visible profile links on the page
 // come from the same `sameAs` list, so the two can never disagree.
 export const site = 'https://ajmalkhidri.com/';
-export const headshot = 'https://ajmalkhidri.com/headshot.jpg';
+// The portrait's filename names who is in it, for image search.
+export const portrait = { url: 'https://ajmalkhidri.com/ajmal-khidri.jpg', src: '/ajmal-khidri.jpg', width: 800, height: 800 };
 
 export const paper = {
   title: 'Design requirements and technology gaps for a hand-held confined-plasma cutting blade',
@@ -21,7 +22,7 @@ export const profilePage = {
     name: 'Ajmal Khidri',
     alternateName: ['Aj Khidri', 'Ajmal Ali Khidri'],
     url: 'https://ajmalkhidri.com/',
-    image: 'https://ajmalkhidri.com/headshot.jpg',
+    image: 'https://ajmalkhidri.com/ajmal-khidri.jpg',
     jobTitle: 'Computer Science Student & Robotics Software Developer',
     affiliation: [
       { '@type': 'CollegeOrUniversity', name: 'University of Calgary', url: 'https://www.ucalgary.ca/' },
