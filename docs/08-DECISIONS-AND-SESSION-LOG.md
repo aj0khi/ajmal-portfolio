@@ -249,3 +249,12 @@ Ajmal asked for more to play, with each game adapted from something he has built
 - **Also:** a balloon ride over downtown, a soccer ball and goal in lunar gravity, photo mode, a sky dial (noon, sunset, night with the northern lights), and a list of finds.
 - **Looks:** fair-weather cumulus with shadows drifting over the land, gusts rolling through the grass, about 6,500 wildflowers, and gullied, snow-held Rockies.
 - **Close-ups say how wide they must be seen** (`Shot.wide`), so games fit a phone held upright. Checked in an emulator at 390 px, not on a real phone.
+
+## 2026-12-28 (night) — Northern lights back, and a real keeper
+
+Ajmal asked for the nicest lighting, with the northern lights he liked, and for a more realistic goalkeeper (he's a Liverpool fan and named Alisson Becker).
+
+- **Light** (`world/sky.ts`): the trip now opens in a bright blue hour under the full northern lights, with stars, lit windows and a peach horizon, and turns to gold by HVAC Express. This replaces the sunrise start from the "Brighter" entry; the ground stays as well lit as it was. The launch pad is a gold and violet dusk with a trace of aurora. Two new values per hour: `aurora` and `glow` (how high the horizon's colour climbs). The first stop's camera is tilted up to show the sky.
+- **Keeper** (`actors/keeper.ts`, `scripts/build-keeper.py`, `public/models/keeper.glb`, 262 KB): an original player on MakeHuman's CC0 body, with loose cloth cut from the body, lofted boots and gloves. Kit, skin and hair are painted per pixel in the shader. Arms and legs are solved each frame, so on a save the gloves go to the ball. He is deliberately **not** Alisson: no likeness, name, crest or club kit of a real person or club belongs on a public site without permission. The red goal nets and boots are the nod.
+- **Penalty camera** leans in on each save, then settles. The odds and scoring are unchanged: the bot scored 1 and 2 of 7 with identical shots, and 6 of 7 twice with mixed ones.
+- **Stress-tested** over 55 dive targets, frame by frame: no broken poses, no joint turning more than 19 degrees in a frame, and both gloves on the ball when it's saved.

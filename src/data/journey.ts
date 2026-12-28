@@ -29,7 +29,7 @@ export interface JourneyStop {
   /** Changes to `framing` on tall screens (phones, portrait tablets), where the card covers
    *  the bottom of the frame: usually a lower aim, so the rover sits higher in the picture. */
   tall?: Partial<Framing>;
-  sky: number; // time of day: 0 first light, 1 Chinook sunrise, 2 morning, 3 noon, 4 sunset
+  sky: number; // time of day: 0 blue hour, northern lights, 1 Chinook sunrise, 2 morning, 3 noon, 4 sunset
 }
 
 // Framing rule of thumb: a site on the road's left is seen from the rover's front-right
@@ -44,8 +44,8 @@ const right = (distance = 16, lift = 3, pitch = 0.2, ahead = 6, toward = 7): Fra
 const endingTall: Framing = { yaw: 0.05, pitch: -0.05, distance: 18, lift: 6.8, ahead: 4, toward: 0, fov: 56 };
 
 export const stops: JourneyStop[] = [
-  { id: 'home', name: 'Home', world: 'earth', at: 8, drive: 0, dwell: 1, glide: 0, framing: { yaw: 2.5, pitch: 0.15, distance: 15.5, lift: 2.9, ahead: 0, toward: 0, fov: 42 }, sky: 0 },
-  { id: 'chinook', name: 'Chinook Clean', world: 'earth', at: 40, drive: 1, dwell: 0.8, glide: 1.5, framing: left(12, 0.6, 0.5, -6), sky: 0.25 },
+  { id: 'home', name: 'Home', world: 'earth', at: 8, drive: 0, dwell: 1, glide: 0, framing: { yaw: 2.5, pitch: 0.03, distance: 16.5, lift: 5.2, ahead: 0, toward: 0, fov: 50 }, tall: { lift: 4, fov: 56 }, sky: 0 },
+  { id: 'chinook', name: 'Chinook Clean', world: 'earth', at: 40, drive: 1, dwell: 0.8, glide: 1.5, framing: left(12, 0.6, 0.5, -6), sky: 0.3 },
   { id: 'hvac', name: 'HVAC Express', world: 'earth', at: 92, drive: 1.2, dwell: 0.8, glide: 1.7, framing: right(19, 4.5, 0.2, 3, 2), sky: 0.7 },
   // Downtown: the road signs with the Calgary Tower behind them, then the Saddledome.
   { id: 'thread', name: 'The thread', world: 'earth', at: 190, drive: 1.4, dwell: 0.8, glide: 2, framing: { yaw: -0.5, pitch: 0.05, distance: 14, lift: 16, ahead: 60, toward: 37, fov: 54 }, tall: { fov: 64, lift: 15, toward: 42 }, sky: 1.15 },

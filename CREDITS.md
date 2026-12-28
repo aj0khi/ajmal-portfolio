@@ -3,6 +3,7 @@
 | Asset | Author | Link | License |
 | --- | --- | --- | --- |
 | WayBionic arm URDF and meshes (`public/models/waybionic-arm/`, the team's COLLADA meshes converted to compressed glTF by `scripts/convert-arm.py`) | WayBionic ground station contributors (license copyright line: Dexter Ong) | https://github.com/Waybionic/waybionic_ground_station | MIT (copy of the license alongside the files); used with the team's permission |
+| MakeHuman base mesh, shape targets, skeleton and weights (the goalkeeper's body, `public/models/keeper.glb`, built by `scripts/build-keeper.py`; his kit, hair, paint and movement are original and he isn't modelled on anyone) | MakeHuman team | https://github.com/makehumancommunity/makehuman | CC0 1.0 |
 | IBM Plex Mono (journey numbers) | IBM | https://fonts.google.com/specimen/IBM+Plex+Mono | SIL Open Font License 1.1 |
 | three.js | three.js authors | https://github.com/mrdoob/three.js | MIT |
 | Big Shoulders (journey display type) | Patric King | https://fonts.google.com/specimen/Big+Shoulders | SIL Open Font License 1.1 |

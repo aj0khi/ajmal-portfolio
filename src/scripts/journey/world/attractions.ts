@@ -2,6 +2,7 @@
 // smash the flight recorder and replay it, slice rocks with the preprint's plasma blade.
 // Each builder adds its objects to the site it's given and returns what has to run every frame.
 import * as THREE from 'three';
+import { createKeeper, type Save } from '../actors/keeper';
 import { closeup, say, type Shot } from '../closeup';
 import { game, launchers, type Game } from '../game';
 import { keep } from '../keep';
@@ -29,7 +30,7 @@ export function penalties(pitch: THREE.Group, score: (goals: number, shots: numb
     for (let z = -HALF; z <= HALF + 0.01; z += 0.35) for (let y = 0; y < HIGH; y += 0.235) lines.push(...point(z, y), ...point(z, Math.min(HIGH, y + 0.235)));
     for (let y = 0; y <= HIGH + 0.01; y += 0.235) for (let z = -HALF; z < HALF - 0.01; z += 0.35) lines.push(...point(z, y), ...point(z + 0.35, y));
     const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(lines, 3));
-    const mesh = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: '#f3f1ea', transparent: true, opacity: 0.5 }));
+    const mesh = new THREE.LineSegments(geometry, new THREE.LineBasicMaterial({ color: '#ff3b3f', transparent: true, opacity: 0.62 }));
     pitch.add(mesh);
     return { geometry, rest: Float32Array.from(lines) };
   };
@@ -41,7 +42,7 @@ export function penalties(pitch: THREE.Group, score: (goals: number, shots: numb
   ballGeometry.setAttribute('color', new THREE.Float32BufferAttribute(tones, 3));
   const ball = shade(new THREE.Mesh(ballGeometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4 })));
   pitch.add(ball);
-  // The keeper.
+  // The keeper. A plain figure stands in until the real one has loaded.
   const keeper = new THREE.Group(); const kit = paint('#e8b81c'); const shorts = paint('#1d1f26'); const skin = paint('#b98a68');
   const limb = (r: number, l: number, m: THREE.Material, x: number, y: number, z: number, tilt = 0) => { const part = new THREE.Mesh(new THREE.CapsuleGeometry(r, l, 6, 14), m); part.position.set(x, y, z); part.rotation.x = tilt; keeper.add(part); return part; };
   limb(0.2, 0.42, kit, 0, 1.18, 0).scale.set(0.75, 1, 1.15); limb(0.17, 0.12, shorts, 0, 0.84, 0).scale.set(0.8, 1, 1.25);
@@ -49,8 +50,12 @@ export function penalties(pitch: THREE.Group, score: (goals: number, shots: numb
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.135, 20, 16), skin); head.position.y = 1.7; keeper.add(head);
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.143, 20, 12, 0, 6.3, 0, 1.5), shorts); hair.position.set(-0.015, 1.715, 0); keeper.add(hair);
   shade(keeper); pitch.add(keeper);
+  const LINE = GOAL + 0.35; const player = createKeeper(() => { keeper.visible = false; }); player.object.position.set(LINE, 0, 0); player.object.rotation.y = Math.PI / 2; pitch.add(player.object);
+  const seenBall = new THREE.Vector3(); const save: Save = { t: 0, reach: new THREE.Vector3(), ball: seenBall }; let stand = 0;
 
-  const shot: Shot = { stop: 'soccer', wide: 9.4, eye: inside(pitch, SPOT + 5.2, 1.75, 1.2), look: inside(pitch, GOAL, 1.2, 0), fov: 38, hint: '' };
+  const shot: Shot = { stop: 'soccer', wide: 9.4, eye: inside(pitch, SPOT + 4.9, 1.5, 0.9), look: inside(pitch, GOAL, 1.15, 0), fov: 34, hint: '' };
+  // As the ball goes in, the camera leans in on the save, then settles for the next kick.
+  const settled = shot.look.clone(); const action = new THREE.Vector3(); let lean = 0;
   // The keeper keeps notes: where every shot went, and where a shot tends to follow the last one.
   // Before each kick he turns them into odds for six parts of the goal, shown on the goal mouth.
   const ZONES = 6; const seen = (keep.get('shots') ?? '').split('').map(Number).filter((n) => n >= 0 && n < ZONES).slice(-40);
@@ -80,6 +85,8 @@ export function penalties(pitch: THREE.Group, score: (goals: number, shots: numb
     dive.z = ((zone % 3) - 1) * 2.25 + (Math.random() - 0.5) * 0.4; dive.y = zone > 2 ? 0.95 : 0.1;
     const wide = Math.abs(to.z) > HALF - 0.12 || to.y > HIGH - 0.1;
     saved = !wide && Math.abs(to.z - dive.z) < 1.2 && Math.abs(to.y - (zone > 2 ? 1.75 : 0.6)) < 0.85;
+    // Saved: his gloves go to the ball. Beaten: they go where he guessed.
+    save.reach.set(-(saved ? to.z : dive.z), saved ? to.y : zone > 2 ? 1.75 : 0.5, 0.35);
     if (!wide) { seen.push(zoneOf(to.z, to.y)); if (seen.length > 40) seen.shift(); keep.set('shots', seen.join('')); }
     taken += 1;
     flight = 0; told = false; shots += 1;
@@ -92,6 +99,10 @@ export function penalties(pitch: THREE.Group, score: (goals: number, shots: numb
 
   return (time, dt) => {
     clock = time;
+    if (flight < 0) stand = -Math.sin(time * 1.5) * 0.4;
+    seenBall.set(-ball.position.z, ball.position.y, ball.position.x - LINE); save.t = flight; player.update(time, dt, stand, seenBall, flight < 0 ? undefined : save);
+    lean += ((game.on('keeper') && flight > 0.22 && flight < 1.45 ? 1 : 0) - lean) * (1 - Math.exp(-dt * (flight > 0 && flight < 1.45 ? 7 : 4))); const k = lean * lean * (3 - 2 * lean);
+    if (k > 0.0005 || shot.fov !== 34) { action.copy(inside(pitch, GOAL, 1.0, (saved ? to.z : (to.z + dive.z) / 2) * 0.62)); shot.look.lerpVectors(settled, action, k); shot.fov = k > 0.0005 ? lerp(34, 23, k) : 34; shot.wide = lerp(9.4, 6.4, k); }
     if (flight < 0) {
       if (game.on('keeper') && taken === 0) game.status(`Shot 1 of ${SHOTS}`, seen.length ? `${seen.length} shots studied` : 'He knows nothing yet');
       ball.position.copy(from);

@@ -10,20 +10,21 @@ interface Keyframe {
   top: string; horizon: string; ground: string; arch: string; archStrength: number;
   sun: string; sunIntensity: number; sunElevation: number; sunAzimuth: number;
   hemiSky: string; hemiGround: string; hemi: number; lamps: number; stars: number; fog: string; puffs: number;
+  aurora: number; glow: number; // northern lights, and how high the horizon's colour climbs
 }
 
-// 0 first light on the street, 1 the Chinook arch at sunrise, 2 a clear morning on campus, 3 noon
-// over the badlands, 4 a golden sunset at the pad. Every one is a bright hour: shade is filled
+// 0 the blue hour under the northern lights, 1 the Chinook arch at sunrise, 2 a clear morning on campus, 3 noon
+// over the badlands, 4 a gold and violet dusk at the pad. Every one is a bright hour: shade is filled
 // with sky light, so nothing on the ground ever sinks to black.
 const keys: Keyframe[] = [
-  { top: '#3a66c4', horizon: '#ffbd9c', ground: '#6b6470', arch: '#8d86b4', archStrength: 0.55, sun: '#ffdcb6', sunIntensity: 3.9, sunElevation: 0.5, sunAzimuth: -0.6, hemiSky: '#d2dcf8', hemiGround: '#8d8272', hemi: 2.5, lamps: 0.7, stars: 0.3, fog: '#c3a9b4', puffs: 0.3 },
-  { top: '#3f80d6', horizon: '#ffcb90', ground: '#7a6c5c', arch: '#9c97ae', archStrength: 0.5, sun: '#ffd9a8', sunIntensity: 3.2, sunElevation: 0.32, sunAzimuth: 0.4, hemiSky: '#c6d6f2', hemiGround: '#7d6c54', hemi: 1.35, lamps: 0.2, stars: 0, fog: '#e3c4a8', puffs: 0.55 },
-  { top: '#2f7edc', horizon: '#b9dcf4', ground: '#7a7262', arch: '#d3dae4', archStrength: 0.3, sun: '#fff0d6', sunIntensity: 3.8, sunElevation: 0.7, sunAzimuth: 0.7, hemiSky: '#cfe2fa', hemiGround: '#7d6f58', hemi: 1.05, lamps: 0, stars: 0, fog: '#bdd5e4', puffs: 1 },
-  { top: '#2778dc', horizon: '#c2e0f4', ground: '#8a6e56', arch: '#e2e6ea', archStrength: 0.25, sun: '#fff6e6', sunIntensity: 3.7, sunElevation: 1.02, sunAzimuth: -0.6, hemiSky: '#dcebfb', hemiGround: '#8f6a50', hemi: 1.05, lamps: 0, stars: 0, fog: '#d5dcda', puffs: 1 },
-  { top: '#4a68be', horizon: '#ffad66', ground: '#7a5648', arch: '#d6929a', archStrength: 0.6, sun: '#ffcb92', sunIntensity: 3.2, sunElevation: 0.3, sunAzimuth: -1.9, hemiSky: '#cbb8dc', hemiGround: '#84604e', hemi: 1.5, lamps: 0.45, stars: 0.05, fog: '#e0a080', puffs: 0.75 }
+  { top: '#23459e', horizon: '#f9ad92', ground: '#5d6488', arch: '#5b62ae', archStrength: 0.3, sun: '#dfe6ff', sunIntensity: 3.4, sunElevation: 0.68, sunAzimuth: -0.6, hemiSky: '#bccbff', hemiGround: '#8b8794', hemi: 3.4, lamps: 1, stars: 0.8, fog: '#8f8fc0', puffs: 0.12, aurora: 1, glow: 0.24 },
+  { top: '#3f80d6', horizon: '#ffcb90', ground: '#7a6c5c', arch: '#9c97ae', archStrength: 0.5, sun: '#ffd9a8', sunIntensity: 3.2, sunElevation: 0.32, sunAzimuth: 0.4, hemiSky: '#c6d6f2', hemiGround: '#7d6c54', hemi: 1.35, lamps: 0.2, stars: 0, fog: '#e3c4a8', puffs: 0.55, aurora: 0, glow: 0.6 },
+  { top: '#2f7edc', horizon: '#b9dcf4', ground: '#7a7262', arch: '#d3dae4', archStrength: 0.3, sun: '#fff0d6', sunIntensity: 3.8, sunElevation: 0.7, sunAzimuth: 0.7, hemiSky: '#cfe2fa', hemiGround: '#7d6f58', hemi: 1.05, lamps: 0, stars: 0, fog: '#bdd5e4', puffs: 1, aurora: 0, glow: 0.6 },
+  { top: '#2778dc', horizon: '#c2e0f4', ground: '#8a6e56', arch: '#e2e6ea', archStrength: 0.25, sun: '#fff6e6', sunIntensity: 3.7, sunElevation: 1.02, sunAzimuth: -0.6, hemiSky: '#dcebfb', hemiGround: '#8f6a50', hemi: 1.05, lamps: 0, stars: 0, fog: '#d5dcda', puffs: 1, aurora: 0, glow: 0.6 },
+  { top: '#3c56b8', horizon: '#ffb066', ground: '#7a5648', arch: '#d98a9c', archStrength: 0.6, sun: '#ffcb92', sunIntensity: 3.4, sunElevation: 0.3, sunAzimuth: -1.9, hemiSky: '#b9b2f2', hemiGround: '#8a6452', hemi: 1.9, lamps: 0.5, stars: 0.25, fog: '#e4a48a', puffs: 0.75, aurora: 0.3, glow: 0.5 }
 ];
 // The sky the visitor can pick for themselves, whatever stop they're at (see `moods` below).
-const night: Keyframe = { top: '#0a1c50', horizon: '#46619c', ground: '#1d2743', arch: '#2a3a6e', archStrength: 0.25, sun: '#b9caff', sunIntensity: 1.9, sunElevation: 0.72, sunAzimuth: -0.6, hemiSky: '#8fa6e6', hemiGround: '#3f4a66', hemi: 2.1, lamps: 1, stars: 1, fog: '#3c5288', puffs: 0.18 };
+const night: Keyframe = { top: '#0a1c50', horizon: '#46619c', ground: '#1d2743', arch: '#2a3a6e', archStrength: 0.25, sun: '#b9caff', sunIntensity: 1.9, sunElevation: 0.72, sunAzimuth: -0.6, hemiSky: '#8fa6e6', hemiGround: '#3f4a66', hemi: 2.1, lamps: 1, stars: 1, fog: '#3c5288', puffs: 0.18, aurora: 1, glow: 0.4 };
 export type Mood = 'auto' | 'noon' | 'sunset' | 'night';
 const moods: { name: Mood; key: Keyframe; amount: number }[] = [{ name: 'noon', key: keys[2], amount: 0 }, { name: 'sunset', key: keys[4], amount: 0 }, { name: 'night', key: night, amount: 0 }];
 
@@ -37,7 +38,7 @@ export function createSky(scene: THREE.Scene) {
     noiseMap,
     uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
     uArch: { value: new THREE.Color() }, uArchStrength: { value: 0 },
-    uAurora: { value: 0 }, uTime: { value: 0 }, uPuffs: { value: 0 },
+    uAurora: { value: 0 }, uGlow: { value: 0.6 }, uTime: { value: 0 }, uPuffs: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }
   };
   const dome = new THREE.Mesh(
@@ -52,13 +53,13 @@ export function createSky(scene: THREE.Scene) {
         void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uArch; uniform float uArchStrength;
-        uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uAurora, uTime, uPuffs;
+        uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uAurora, uGlow, uTime, uPuffs;
         varying vec3 vDir;
         ${noiseGlsl}
         void main() {
           vec3 dir = normalize(vDir);
           float h = dir.y;
-          vec3 color = mix(uHorizon, uTop, smoothstep(0.0, 0.6, h));
+          vec3 color = mix(uHorizon, uTop, smoothstep(0.0, uGlow, h));
           color = mix(color, uGround, smoothstep(0.0, -0.2, h));
           // The arch: a lid of cloud from about 9 to 40 degrees up, ragged along its lower edge.
           // Noise on a flat ceiling seen in perspective: streaks near the horizon, billows above.
@@ -70,7 +71,7 @@ export function createSky(scene: THREE.Scene) {
           // The lid's underside catches the light of the clear strip below it.
           vec3 billow = uArch * (0.7 + 0.75 * wisp) + uHorizon * smoothstep(0.42, 0.75, wisp) * (0.5 * exp(-max(h - 0.12, 0.0) * 5.0));
           color = mix(color, billow, lid * uArchStrength);
-          // Northern lights over the driveway before sunrise: folded curtains, green at the hem and
+          // Northern lights over the driveway before sunrise and on clear nights: folded curtains, green at the hem and
           // violet above, each fold drawn upward from where it meets a flat sheet overhead.
           if (uAurora > 0.01 && h > 0.05) {
             vec3 glow = vec3(0.0);
@@ -79,9 +80,10 @@ export function createSky(scene: THREE.Scene) {
               float fold = fbm3(sheet * 0.55 + vec2(uTime * 0.018, 3.0));
               float curtain = pow(1.0 - abs(sin((sheet.x * 0.5 + sheet.y * 0.9 + fold * 5.5) * 1.35)), 9.0);
               float ray = 0.45 + 0.75 * vnoise(vec2((sheet.x - sheet.y) * 9.0 + fold * 14.0, uTime * 0.35));
-              glow += mix(vec3(0.1, 0.95, 0.42), vec3(0.42, 0.16, 0.85), rise) * curtain * ray * (1.0 - rise) * 0.17;
+              glow += mix(mix(vec3(0.08, 1.0, 0.46), vec3(0.05, 0.62, 0.72), smoothstep(0.0, 0.45, rise)), vec3(0.62, 0.16, 0.86), smoothstep(0.35, 0.9, rise)) * curtain * ray * (1.0 - rise) * 0.27;
             }
-            color += glow * uAurora * smoothstep(0.05, 0.3, h) * (1.0 - lid * 0.35);
+            glow *= uAurora * smoothstep(0.04, 0.17, h) * (1.0 - lid * 0.35);
+            color = color * (1.0 - 0.55 * min(1.0, glow.g * 1.3)) + glow; // over deep blue, plain addition would turn the green to cyan
           }
           float sun = max(dot(dir, uSunDir), 0.0);
           // Fair-weather cumulus on a flat ceiling: heaps with bright tops and soft violet bellies,
@@ -158,7 +160,7 @@ export function createSky(scene: THREE.Scene) {
     let mixed = 0;
     moods.forEach((mood) => { const goal = mood.name === state.mood ? 1 : 0; mood.amount += (goal - mood.amount) * (1 - Math.exp(-passed * 2.6)); if (Math.abs(goal - mood.amount) < 0.002) mood.amount = goal; mixed += mood.amount * (1 + moods.indexOf(mood)); });
     const colour = (name: 'top' | 'horizon' | 'ground' | 'arch' | 'sun' | 'hemiSky' | 'hemiGround' | 'fog', out: THREE.Color) => { mixColor(a[name], b[name], t, out); moods.forEach(({ key, amount }) => { if (amount > 0) out.lerp(scratch.set(key[name]), amount); }); return out; };
-    const number = (name: 'archStrength' | 'sunIntensity' | 'sunElevation' | 'sunAzimuth' | 'hemi' | 'lamps' | 'stars' | 'puffs') => moods.reduce((value, { key, amount }) => lerp(value, key[name], amount), lerp(a[name], b[name], t));
+    const number = (name: 'archStrength' | 'sunIntensity' | 'sunElevation' | 'sunAzimuth' | 'hemi' | 'lamps' | 'stars' | 'puffs' | 'aurora' | 'glow') => moods.reduce((value, { key, amount }) => lerp(value, key[name], amount), lerp(a[name], b[name], t));
     colour('top', uniforms.uTop.value).lerp(scratch.set(space.top), up);
     colour('horizon', uniforms.uHorizon.value).lerp(scratch.set(space.horizon), up * up);
     colour('ground', uniforms.uGround.value).lerp(scratch.set(space.ground), up);
@@ -187,7 +189,8 @@ export function createSky(scene: THREE.Scene) {
     state.lamps = number('lamps');
     state.time = time + mixed * 4; state.up = up; // `time` also tells main.ts when to re-light the world
     const dark = moods[2].amount;
-    uniforms.uAurora.value = dark * dark * (1 - up); // the northern lights come out with the night
+    uniforms.uGlow.value = number('glow'); const aurora = number('aurora'); uniforms.uAurora.value = aurora * (1 - up);
+    hemi.color.lerp(scratch.set('#8df0cf'), aurora * (0.13 + 0.05 * Math.sin(uniforms.uTime.value * 0.3))); // and it washes over the snow and the roofs
     cloudShade.value.set(uniforms.uTime.value * 0.9, uniforms.uTime.value * 0.35, number('puffs') * 0.5 * (1 - dark));
     cloudTint.copy(uniforms.uHorizon.value).lerp(scratch.set('#ffffff'), 0.45 + up * 0.4);
 

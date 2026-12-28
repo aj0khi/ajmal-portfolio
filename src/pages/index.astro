@@ -53,14 +53,14 @@ const fromProject = (id: string, place: string, title = shortTitle(id)): Card =>
 };
 
 const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
-  chinook: fromProject('chinook-clean', 'Next door, sunrise'),
-  hvac: fromProject('hvac-express', 'Down the street, early morning'),
+  chinook: fromProject('chinook-clean', 'Next door, first light'),
+  hvac: fromProject('hvac-express', 'Down the street, sunrise'),
   thread: {
-    place: 'Downtown Calgary, dawn',
+    place: 'Downtown Calgary, early morning',
     title: 'Compressors. Nozzles. Joints.',
     lede: 'Most student portfolios are a list of apps. This one keeps returning to machines that have to keep running while someone depends on them.'
   },
-  soccer: fromProject('soccer-intelligence', 'Beside the Saddledome, sunrise'),
+  soccer: fromProject('soccer-intelligence', 'Beside the Saddledome, morning'),
   societies: {
     place: 'University of Calgary, morning',
     title: 'The teams I build with',
@@ -78,7 +78,7 @@ const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
   garage: fromProject('rover-arm-motors', "The rover team's garage, noon", 'Rover arm, one bus'),
   mars: fromProject('autonomous-rover', 'The badlands, noon', 'The rover that noticed'),
   launch: {
-    place: 'The launch pad, sunset',
+    place: 'The launch pad, dusk',
     title: 'Where this is heading',
     lede: project('robotics-roadmap').summary,
     facts: roadmap.map(({ tool, skill }) => ({ name: tool, detail: skill })),
@@ -149,7 +149,7 @@ const DEG = (180 / Math.PI).toFixed(4);
       <section class="j-card j-card-title" data-card="home" aria-labelledby="j-home" style="--show:1">
         <img class="j-still" {...still('home')} />
         <script is:inline>if (!document.documentElement.classList.contains('gl')) { var first = document.currentScript.previousElementSibling; first.fetchPriority = 'high'; first.loading = 'eager'; }</script>
-        <p class="j-place j-intro" style="--i:0"><img class="j-portrait" src={portrait.src} alt="Ajmal Khidri" width={portrait.width} height={portrait.height} decoding="async" />Calgary, sunrise</p>
+        <p class="j-place j-intro" style="--i:0"><img class="j-portrait" src={portrait.src} alt="Ajmal Khidri" width={portrait.width} height={portrait.height} decoding="async" />Calgary, before sunrise</p>
         <h1 id="j-home" class="j-title" style="--i:1">Systems that&nbsp;move.</h1>
         <p class="j-lede" style="--i:2">I'm Ajmal Khidri, a Computer Science student at the University of Calgary. I write robotics software, run the tech for a Calgary HVAC company, and own a power-washing business. Ride along from my driveway to the Moon.</p>
         <div class="j-actions" style="--i:3">
