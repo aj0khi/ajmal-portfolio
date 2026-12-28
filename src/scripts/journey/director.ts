@@ -10,6 +10,8 @@ import { createRover } from './actors/rover';
 import { closeup, type Shot } from './closeup';
 import { paints } from './paints';
 import { createExplore } from './explore';
+import { createCraters } from './craters';
+import { createLander } from './lander';
 import { createEarth } from './world/earth';
 import type { Road, RoadFrame } from './world/route';
 import { createGlowLight } from './world/glow';
@@ -41,6 +43,8 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   earth.scene.add(smoke.object);
   moon.scene.add(dust.object);
   const explore = createExplore(moon, rover);
+  const lander = createLander(moon, still, () => { explore.leave(); });
+  const craters = createCraters(moon, rover, explore, () => dispatchEvent(new CustomEvent('journey:explore')));
   const glare = [createGlowLight(space.scene), createGlowLight(moon.scene)]; // the engine's light, off Earth
 
   const metres = (stop: (typeof stops)[number], road: Road) => (stop.at < 0 ? road.length + stop.at : stop.at);
@@ -63,6 +67,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   const roadFrame: RoadFrame = { position: new THREE.Vector3(), forward: new THREE.Vector3(), right: new THREE.Vector3() };
   const blended: Framing = { yaw: 0, pitch: 0, distance: 0, lift: 0, ahead: 0, toward: 0, fov: 42 };
   const motion = still ? 0 : 1;
+  const photo = { on: false, yaw: 0, pitch: 0, zoom: 1 };
 
   // A camera pose orbiting the rover: blend framings by their numbers (not positions), so a
   // change of framing sweeps the camera around the rover instead of through it. Tall screens
@@ -127,9 +132,17 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     rover.object.visible = true;
     rover.object.scale.setScalar(1);
 
-    if (explore.active) {
+    if (lander.active) {
+      // ---------- Land it yourself: the visitor flies the last hundred metres (lander.ts) ----------
+      lander.step(dt, time); camPos.copy(lander.eye); camLook.copy(lander.look);
+      place(rocket.object, moon.scene); rocket.object.position.copy(lander.at); rocket.object.quaternion.copy(lander.turn);
+      rover.object.visible = false; thrust = lander.thrust; rampOut = 0;
+      result.fov = lander.fov; result.scene = moon.scene; result.look = 'moon'; result.tilt = 0; result.km = odometer.moon;
+      nozzle.copy(lander.at); dust.update(dt, lander.dust, nozzle, lander.at.y - lander.height, 22); dusted = true;
+      moon.update(time);
+    } else if (explore.active) {
       // ---------- Free roam: the visitor has the wheel (explore.ts) ----------
-      explore.step(dt, time);
+      explore.step(dt, time); craters.update(dt, time);
       camPos.copy(explore.eye); camLook.copy(explore.look);
       place(rocket.object, moon.scene);
       rocket.object.position.set(0, 0, 0);
@@ -322,7 +335,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     const greeting = 1 - smoothstep(0.1, 0.5, p);
     if (pointer && greeting > 0) rover.aim(pointer.x * greeting, pointer.y * greeting, dt);
     else rover.aim(0, 0, dt);
-    if (result.scene === space.scene) glare[0](rocket.object.position); else if (result.scene === moon.scene) glare[1](rover.object.position);
+    if (result.scene === space.scene) glare[0](rocket.object.position); else if (result.scene === moon.scene) glare[1](lander.active ? rocket.object.position : rover.object.position);
     if (result.scene === earth.scene) {
       earth.interact(time, dt, activity);
       result.train = still ? 0 : earth.train.update(dt, onEarth ? lerp(metres(from, earth.road), metres(to, earth.road), f) : -99, result.speed);
@@ -332,14 +345,21 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       lamps = earth.update(skyTime, altitude, camPos, rover.object.visible ? rover.object.position : earth.pad, rocketLit);
       if (onEarth) rover.update(lerp(metres(from, earth.road), metres(to, earth.road), f), time, lamps, Math.sin(f * Math.PI) * motion);
     }
-    if (closeup.current && (explore.active || activity(closeup.current.stop) < 0.55)) closeup.leave();
+    if (closeup.current && (explore.active || lander.active || activity(closeup.current.stop) < 0.55)) closeup.leave();
     if (closeup.current) shot = closeup.current;
     near = still ? (closeup.current ? 1 : 0) : clamp(near + (closeup.current ? dt : -dt) / 0.85);
     if (shot && near > 0) {
       const w = smoothstep(0, 1, near);
-      a.copy(shot.eye).sub(shot.look).multiplyScalar(tall ? 1.5 : 1).add(shot.look);
+      a.copy(shot.eye).sub(shot.look); const fit = shot.wide ? Math.max(1, shot.wide / (2 * Math.tan((shot.fov * Math.PI) / 360) * camera.aspect * a.length())) : tall ? 1.5 : 1;
+      a.multiplyScalar(fit).add(shot.look);
       camPos.lerp(a, w); camLook.lerp(shot.look, w);
       result.fov = lerp(result.fov, shot.fov, w); result.tilt *= 1 - w;
+    }
+    if (photo.on) {
+      // Photo mode: swing round what the camera was looking at, and in or out.
+      a.copy(camPos).sub(camLook); const r = a.length() * photo.zoom; const turn = Math.atan2(a.x, a.z) + photo.yaw; const rise = clamp(Math.asin(clamp(a.y / a.length(), -1, 1)) + photo.pitch, -0.12, 1.4);
+      camPos.set(camLook.x + Math.sin(turn) * Math.cos(rise) * r, camLook.y + Math.sin(rise) * r, camLook.z + Math.cos(turn) * Math.cos(rise) * r);
+      const floor = result.scene === earth.scene ? earth.heightAt(camPos.x, camPos.z) : result.scene === moon.scene ? moon.surface(camPos.x, camPos.z) : -Infinity; camPos.y = Math.max(camPos.y, floor + 0.8); result.tilt = 0;
     }
     camera.position.copy(camPos);
     camera.lookAt(camLook);
@@ -350,6 +370,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     return result;
   };
 
+
   // The cards' controls: sliders and buttons talk to whichever stop they belong to.
   const control = (id: StopId, key: string, value: number) => {
     if (id === 'launch' && key === 'ignite') { ignition.held = value > 0; if (!ignition.held && ignition.count < 4) dispatchEvent(new CustomEvent('journey:count', { detail: 0 })); return; }
@@ -359,5 +380,5 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
 
   const plantFlag = (at: THREE.Vector3, coat: string) => moon.plant(at, paints[coat]?.colour || '#d8342c');
   const showFlags = (flags: { x: number; z: number; coat: string }[]) => moon.crowd(flags.map(({ x, z, coat }) => ({ x, z, colour: paints[coat]?.colour || '#d8342c' })));
-  return { frame, control, plantFlag, showFlags, explore, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
+  return { frame, control, plantFlag, showFlags, photo, explore, lander, craters, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
 }

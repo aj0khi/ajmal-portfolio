@@ -3,7 +3,7 @@
 // and from the sides and blended by slope, so nothing smears on steep ground, and both carry
 // normal maps, so low light rakes across them.
 import * as THREE from 'three';
-import { noiseGlsl, noiseMap, picture, surfaceMaps } from './surfaces';
+import { cloudShade, cloudShadeGlsl, noiseGlsl, noiseMap, picture, surfaceMaps } from './surfaces';
 import { strata } from './textures';
 import { season, seasonGlsl } from './weather';
 
@@ -12,7 +12,7 @@ export function groundMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   const meadow = surfaceMaps('meadow'); const gravel = surfaceMaps('gravel');
   const uniforms = {
-    noiseMap, uSeason: season,
+    noiseMap, uSeason: season, uCloudShade: cloudShade,
     uMeadow: { value: meadow.map }, uMeadowN: { value: meadow.normalMap }, uGravel: { value: gravel.map }, uGravelN: { value: gravel.normalMap },
     uRock: { value: picture('surfaces/rock', true) }, uRockN: { value: picture('surfaces/rock-n', false) }, uStrata: { value: strata() }
   };
@@ -27,6 +27,7 @@ export function groundMaterial() {
         varying float vRock; varying vec3 vGround; varying vec3 vUpright;
         ${noiseGlsl}
         ${seasonGlsl}
+        ${cloudShadeGlsl}
         vec3 dGx, dGy; // how the ground position changes across a pixel, for lookups inside branches
         vec4 look(sampler2D map, vec2 at, vec2 dx, vec2 dy, float tile) { return textureGrad(map, at / tile, dx / tile, dy / tile); }
         // From above, and from each side only where the slope lets that side show.
@@ -72,7 +73,7 @@ export function groundMaterial() {
         }
         stone *= mix(vec3(gritLight), vec3(face), cliff) * broad;
         }
-        diffuseColor.rgb = mix(lawn, stone, vRock);`)
+        diffuseColor.rgb = mix(lawn, stone, vRock) * underCloud(vGround.xz);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         {
           // The maps' slopes, laid along the world axes each projection uses.
@@ -97,7 +98,7 @@ export function roadMaterial() {
   const material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, normalScale: new THREE.Vector2(0.7, 0.7) });
   const wet = { value: 1 };
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uWet = wet; shader.uniforms.noiseMap = noiseMap;
+    shader.uniforms.uWet = wet; shader.uniforms.noiseMap = noiseMap; shader.uniforms.uCloudShade = cloudShade;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = vec3((modelMatrix * vec4(position, 1.0)).xz, uv.x);');
@@ -105,6 +106,7 @@ export function roadMaterial() {
       .replace('#include <common>', /* glsl */ `#include <common>
         uniform float uWet; varying vec3 vRoad;
         ${noiseGlsl}
+        ${cloudShadeGlsl}
         // Distance to the nearest edge between random cells: a cracked-slab pattern.
         float cracks(vec2 p) {
           vec2 cell = floor(p); vec2 f = fract(p); float a = 8.0; float b = 8.0;
@@ -128,7 +130,7 @@ export function roadMaterial() {
         float patched = smoothstep(0.66, 0.675, vnoise(vRoad.xy * 0.13 + 3.0));
         diffuseColor.rgb *= 0.52 * (0.8 + worn * 0.45) * (1.0 - tracks * 0.16) * (1.0 - patched * 0.34) * (1.0 - crack * 0.75);
         damp = uWet * smoothstep(0.47, 0.66, fbm2(vRoad.xy * 0.42 + 11.0) + tracks * 0.05);
-        diffuseColor.rgb *= 1.0 - damp * 0.45;`)
+        diffuseColor.rgb *= (1.0 - damp * 0.45) * underCloud(vRoad.xy);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor - tracks * 0.1, 0.0, 1.0), 0.17, damp);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, damp * 0.93));');
   };

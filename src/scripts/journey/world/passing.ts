@@ -2,6 +2,10 @@
 // balloons over the Bow, a tyrannosaur coming out of the badlands, and a space station on the way
 // to the Moon. None of them has to be clicked; they're there for people who scroll.
 import * as THREE from 'three';
+import { closeup, type Shot } from '../closeup';
+import { log } from '../log';
+import { hitbox, hotspots } from '../play';
+import { sound } from '../sound';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { fbm, materialMaker, mergeStatic, seeded, softDot } from '../util';
@@ -109,13 +113,29 @@ export function createBalloons(scene: THREE.Scene) {
     group.position.set(x, y, z); group.scale.setScalar(size); scene.add(group);
     return { group, skin, burner, home: new THREE.Vector3(x, y, z), k };
   });
-  return (time: number, lamps: number) => balloons.forEach(({ group, skin, burner, home, k }) => {
-    group.position.set(home.x + Math.sin(time * 0.021 + k * 2) * 16, home.y + Math.sin(time * 0.13 + k * 1.7) * 3.2, home.z + Math.cos(time * 0.017 + k) * 12);
-    group.rotation.y = time * 0.03 + k;
+  // Climb in: the nearest three can be ridden from the road-sign stop. The balloon rises over
+  // downtown with the camera in its basket, turning slowly; moving the pointer looks about.
+  const rides = balloons.map(() => 0); let aboard = -1; let turn = 0; let begun = 0; const lookAt = { x: 0, y: 0 };
+  addEventListener('pointermove', (event) => { lookAt.x = (event.clientX / innerWidth) * 2 - 1; lookAt.y = (event.clientY / innerHeight) * 2 - 1; }, { passive: true });
+  const shots = [0, 1, 2].map((): Shot => ({ stop: 'thread', eye: new THREE.Vector3(), look: new THREE.Vector3(), fov: 58, hint: 'Look about with the pointer. The arrow keys turn you round.', leave: () => { aboard = -1; }, key: (name) => { if (name === 'arrowleft' || name === 'a') turn -= 0.35; else if (name === 'arrowright' || name === 'd') turn += 0.35; else return false; return true; } }));
+  shots.forEach((shot, n) => {
+    const grip = hitbox(9, 19, 9, 0, 7, 0); balloons[n].group.add(grip);
+    hotspots.push({ target: grip, stop: 'thread', label: () => 'Ride this balloon', lift: 0, ready: () => aboard < 0, act: () => { aboard = n; turn = 0; begun = 0; seat(n); closeup.enter(shot); log.did('balloon'); sound.play('cloth'); } });
+  });
+  const seat = (n: number) => {
+    const { group } = balloons[n]; const size = group.scale.x; const shot = shots[n]; const way = Math.atan2(38 - group.position.x, -205 - group.position.z) + turn + lookAt.x * 0.9 + begun * 0.045;
+    shot.eye.copy(group.position); shot.eye.y -= 1.35 * size; shot.eye.x -= Math.sin(way) * 0.5; shot.eye.z -= Math.cos(way) * 0.5;
+    shot.look.set(shot.eye.x + Math.sin(way) * 40, shot.eye.y - 9 - lookAt.y * 16, shot.eye.z + Math.cos(way) * 40);
+  };
+  let before = 0;
+  return (time: number, lamps: number) => { const dt = Math.min(0.1, Math.max(0, time - before)); before = time; if (aboard >= 0) begun += dt; balloons.forEach(({ group, skin, burner, home, k }) => {
+    group.position.set(home.x + Math.sin(time * 0.021 + k * 2) * 16, home.y + Math.sin(time * 0.13 + k * 1.7) * 3.2 + rides[k], home.z + Math.cos(time * 0.017 + k) * 12);
+    rides[k] += ((aboard === k ? 34 : 0) - rides[k]) * (1 - Math.exp(-dt * 0.22)); group.rotation.y = time * 0.03 + k;
     // The pilots burn in turns, and in the half dark each burn lights the whole envelope.
     const burn = Math.max(0, Math.sin(time * 0.62 + k * 2.3) - 0.72) / 0.28; const flicker = burn * (0.85 + Math.sin(time * 31) * 0.15);
     burner.scale.setScalar(0.01 + flicker * 3); skin.emissiveIntensity = 0.03 + flicker * (0.12 + lamps * 0.6);
-  });
+    if (aboard === k) seat(k);
+  }); };
 }
 
 // ---------- The fossil ----------

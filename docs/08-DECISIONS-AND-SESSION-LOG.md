@@ -238,3 +238,14 @@ Ajmal asked for everything still open to be finished, then said the lighting fel
 - **Moon** (`world/space.ts`): scanned soil, a ribbed dish with a real parabola and its horn at the focus.
 - **Shared flags** (`public/api/flags.php`, `flags.ts`): a planted flag is seen by everyone. It holds a spot and one of seven colours, so there is nothing to moderate. Same-origin JSON only, bounds checked, file locked, 10 a day per address and 600 in all; addresses are kept only as a daily salted hash. Data lives beside the web root in `driveway-data/`. Without PHP the page keeps the visitor's own flag, as before.
 - **WayBionic role** updated to Junior Lead.
+
+## 2026-12-28 (evening) — Games from the real builds
+
+Ajmal asked for more to play, with each game adapted from something he has built, and for the site to look stunning throughout.
+
+- **One engine** (`game.ts`, `gamehud.ts`): open, a three-beat countdown, play, a result with up to three stars and the visitor's best (kept in the browser). `data/games.ts` lists all twelve. Every card with a game has a play button; the Play panel in the top bar lists them all and drives there.
+- **The games:** Rinse run (Chinook Clean), Hold it at 21 (HVAC Express), He's reading you (Soccer Lab: a keeper that learns the visitor's shots), Steady hands (WayBionic: teleoperation, then the same with 0.45 s delay), Break in the chain (BlackBox: a real hash chain, find the first broken block), Teach to Game (tabular Q-learning, starts untrained), Tilt run (AIRCADE), Proof reader (Proofly), Right of way (CAN arbitration, lowest ID first), Rock cutter (plasma blade, still labelled an illustration), Land it yourself (SouthPoint: slope, sun and Earth view measured on the site's own terrain), Crater run (against the visitor's own ghost).
+- **Tested with bots** that play whole rounds. The learner returned about 28% of serves after one rally and 97% after twenty (four seeds). Seven identical shots beat the keeper twice; mixed shots, six times. Star thresholds were set from bot scores, not from people.
+- **Also:** a balloon ride over downtown, a soccer ball and goal in lunar gravity, photo mode, a sky dial (noon, sunset, night with the northern lights), and a list of finds.
+- **Looks:** fair-weather cumulus with shadows drifting over the land, gusts rolling through the grass, about 6,500 wildflowers, and gullied, snow-held Rockies.
+- **Close-ups say how wide they must be seen** (`Shot.wide`), so games fit a phone held upright. Checked in an emulator at 390 px, not on a real phone.

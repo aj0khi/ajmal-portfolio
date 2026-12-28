@@ -12,8 +12,12 @@ import { moonRock } from './space';
 import { hashChain, motorBus, roverLoop, snakeBoard, waybionicArm, type Sculpture } from '../models/sculptures';
 import { display, display as display_, materialMaker, mergeStatic, sans, seeded, softDot } from '../util';
 import { banners } from './banner-list';
-import { arcade, penalties, plasmaBlade, recorder } from './attractions';
+import { arcade } from './arcade';
+import { penalties, plasmaBlade, recorder } from './attractions';
 import { Glow } from './glow';
+import { burster, busGame, comfortGame, sliceGame, steadyGame, tamperGame, type BladeRig } from './games';
+import { clockText, game, launchers, type Game } from '../game';
+import { log } from '../log';
 import { createBalloons, createTrain, fossil } from './passing';
 import { boulderGeometry, plantHoodoos, rockMaterial } from './rock';
 import { roverGarage } from './shed';
@@ -55,6 +59,9 @@ function box(w: number, h: number, d: number, paint: THREE.Material | THREE.Colo
   mesh.castShadow = mesh.receiveShadow = true;
   return mesh;
 }
+
+/** A camera position or target given in a group’s own space. */
+const inside = (group: THREE.Object3D, x: number, y: number, z: number) => { group.updateWorldMatrix(true, false); return group.localToWorld(new THREE.Vector3(x, y, z)); };
 
 // A group standing beside the road at a stop, turned so its front (+z) faces the road.
 function site(metres: number, side: number, along = 0) {
@@ -338,7 +345,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
       dirt.globalCompositeOperation = 'destination-out';
       dirt.beginPath(); dirt.arc(x, y, W / ROWS * 0.95, 0, Math.PI * 2); dirt.fill();
       for (let gx = 0; gx < 8; gx += 1) for (let gy = 0; gy < 14; gy += 1) if (Math.hypot((gx + 0.5) * 64 - x, (gy + 0.5) * 64 - y) < 74) washed.add(gy * 8 + gx);
-      if (washed.size >= 108 && !shone) { shone = true; if (touched) { sound.play('win'); say('Spotless. Chinook Clean would like a word about a job.'); } }
+      if (washed.size >= 108 && !shone) { shone = true; if (touched && game.current !== race) { sound.play('win'); say('Spotless. Chinook Clean would like a word about a job.'); } }
     };
     const again = () => { progress = 0; washed.clear(); shone = false; soil(); compose(); placeCleaner(); };
     // Push the cleaner about by hand.
@@ -354,13 +361,34 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
       was.set(px, py); compose();
     };
     const drive = hitbox(4, 0.5, 7, 2.2, 0.2, 7.5); chinook.add(drive);
-    hotspots.push({ target: drive, stop: 'chinook', label: () => 'Drag to wash it yourself', drag: { start: (ray) => { touched = steering = true; was.set(-1, -1); push(ray); }, move: push, end: () => { steering = false; } } });
+    hotspots.push({ target: drive, stop: 'chinook', label: () => 'Drag to wash it yourself', playable: () => game.current?.id === 'wash', drag: { start: (ray) => { touched = steering = true; was.set(-1, -1); push(ray); }, move: push, end: () => { steering = false; } } });
+    // The same driveway against the clock.
+    const splash = burster(chinook, 420, 0.13, 6.5, false); const LIMIT = 45; let clock = 0; let was_ = 0;
+    const race: Game = {
+      id: 'wash', title: 'Rinse run', rule: 'Drag the washer over every last bit of grime before the time runs out.', low: true, show: clockText,
+      shot: { stop: 'chinook', wide: 7.4, eye: inside(chinook, 5.4, 7.6, 16.4), look: inside(chinook, 1.9, 0, 7.6), fov: 40, hint: '' },
+      ready: () => { again(); touched = true; spraying = false; clock = 0; }, leave: () => { touched = steering = false; }
+    };
+    launchers.wash = () => game.open(race);
+    const spatter = (dt: number) => {
+      splash.update(dt); if (!steering) return; was_ -= dt; if (was_ > 0) return; was_ = 0.03;
+      splash.throw(cleaner.position.x, 0.16, cleaner.position.z, 7, 2.6, ['#dff4ff', '#a9dcf5', '#ffffff'][Math.floor(Math.random() * 3)], 0.75, 0.55);
+    };
+    const timed = (dt: number) => {
+      if (game.current !== race) return;
+      if (game.phase === 'ready' && washed.size) again(); // no head starts
+      if (game.phase !== 'on') return;
+      clock += dt; const share = Math.min(1, washed.size / 108); game.status(clockText(LIMIT - clock), `${Math.round(share * 100)}% clean`, LIMIT - clock < 8);
+      if (share >= 1) game.finish(clock, clock < 14 ? 3 : clock < 22 ? 2 : 1, 'Spotless. Chinook Clean would like a word about a job.');
+      else if (clock >= LIMIT) game.finish(clock, 0, `${Math.round(share * 100)}% clean. Work in rows, overlapping a little.`);
+    };
     interactions.chinook = {
       control: (key, value) => {
         if (key === 'spray') { spraying = value > 0; touched = true; if (value > 0 && progress >= 1) again(); }
         if (key === 'reset') again();
       },
       update: (time, dt, active) => {
+        spatter(dt); timed(dt);
         const working = steering || (touched ? spraying : active > 0.6);
         mist.visible = working;
         sound.level('spray', active > 0.3 && working && touched ? 0.07 : 0);
@@ -422,6 +450,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     let setpoint = 21; let spin = 0;
     const weather = createWeather(earthRoad.beside(metresOf('hvac'), 5));
     scene.add(weather.object);
+    const comfort = comfortGame(hvac);
     interactions.hvac = {
       control: (key, value) => { if (key === 'setpoint') setpoint = value; },
       update: (time, dt, active) => {
@@ -430,7 +459,9 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
         spin += (target - spin) * (1 - Math.exp(-dt * 2));
         fan.rotation.y += spin * dt;
         const cold = Math.max(0, 19.5 - setpoint) / 3.5; const hot = Math.max(0, setpoint - 23) / 3;
-        weather.update(time, dt, active > 0.02 ? cold - hot : 0, still);
+        comfort.update(time, dt, active);
+        const push = comfort.weather(); if (setpoint < 18 && active > 0.6) log.did('snow');
+        weather.update(time, dt, push ?? (active > 0.02 ? cold - hot : 0), still);
       }
     };
     const van = serviceVan();
@@ -464,7 +495,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     });
     const fireworks = createFireworks();
     scene.add(fireworks.object);
-    const party = () => { lit = true; tower.light(true); fireworks.show(new THREE.Vector3(tower.group.position.x + 6, 101, tower.group.position.z - 12), still ? 3 : 8, (what) => sound.play(what)); };
+    const party = () => { lit = true; tower.light(true); fireworks.show(new THREE.Vector3(tower.group.position.x + 6, 101, tower.group.position.z - 12), still ? 3 : 8, (what) => sound.play(what)); log.did('fireworks'); };
     const cap = hitbox(26, 46, 26, 0, 160, 0);
     tower.group.add(cap);
     hotspots.push({ target: cap, stop: 'thread', label: () => 'Fireworks', lift: 6, act: party });
@@ -571,7 +602,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     lab.add(bench);
     // Two stands in front of the arm, and a sample to carry between them. Drag the arm's hand: the
     // joints work out how to follow, and it picks the sample up when it gets there.
-    const stands = [1.7, 6.3].map((x) => { const post = box(0.62, 1.5, 0.62, '#4b4e55', x, 0.75, 7.1); const pad = box(0.74, 0.06, 0.74, material('#2a5f52', { emissive: '#46e0b0', emissiveIntensity: 0.25 }), x, 1.53, 7.1); lab.add(post, pad); return { at: new THREE.Vector3(x, 1.82, 7.1), pad }; });
+    const stands = [1.7, 6.3].map((x) => { const post = box(0.62, 1.5, 0.62, '#4b4e55', x, 0.75, 7.1); const pad = box(0.74, 0.06, 0.74, material('#2a5f52', { emissive: '#46e0b0', emissiveIntensity: 0.25 }), x, 1.53, 7.1); lab.add(post, pad); return { at: new THREE.Vector3(x, 1.82, 7.1), pad, post }; });
     const sample = box(0.44, 0.44, 0.44, material('#d8342c', { roughness: 0.35 }), 1.7, 1.78, 7.1); lab.add(sample);
     const hand = hitbox(1.1, 1.1, 1.1); lab.add(hand);
     const plane = new THREE.Plane(); const outward = new THREE.Vector3(); const through = new THREE.Vector3(); const goal = new THREE.Vector3(); const tool = new THREE.Vector3();
@@ -589,10 +620,13 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const whole = hitbox(3.4, 4, 2.4, 4, 2.6, 5); lab.add(whole);
     hotspots.push({ target: whole, stop: 'waybionic', label: () => 'Take the arm', lift: 1.4, ready: () => closeup.current !== near, act: () => { closeup.enter(near); sound.play('servo'); } });
     hotspots.push({ target: hand, stop: 'waybionic', label: () => (held ? 'Set it on the other stand' : 'Drag me to the red sample'), ready: () => closeup.current === near && arm.tip(tool) !== null, drag: { start: () => { reaching = true; sound.play('servo'); }, move: follow, end: () => { reaching = false; let_go(); arm.reach(null); } } });
+    const steady = steadyGame(lab, arm);
     interactions.waybionic = {
       control: arm.control,
       update: (time, dt, active) => {
         if (closeup.current === near && !reaching) arm.reach(null); // hold still for the visitor's hand
+        stands.forEach(({ pad, post }) => { pad.visible = post.visible = !steady.busy(); }); sample.visible = !steady.busy();
+        steady.update(time, dt, active);
         arm.update(time, dt, active);
         if (!arm.tip(tool)) return;
         lab.worldToLocal(tool); hand.position.copy(tool);
@@ -616,10 +650,10 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     chain.object.position.y = 1.6;
     chain.object.scale.setScalar(1.5);
     group.add(chain.object);
-    const smash = recorder(group, chain.object);
+    const smash = recorder(group, chain.object); const broken = tamperGame(group);
     interactions.blackbox = {
       control: (key, value) => { chain.control?.(key, value); smash.control?.(key, value); if (key === 'tamper') sound.play('servo'); },
-      update: (time, dt, active) => { chain.update(time, dt, active); smash.update(time, dt, active); }
+      update: (time, dt, active) => { chain.update(time, dt, active); smash.update(time, dt, active); broken.update(time, dt, active); chain.object.visible = !broken.busy(); }
     };
     // The loading dock: board-formed concrete, a slatted roll-up door, a hazard-striped
     // bumper along the dock edge and the bay's number.
@@ -665,13 +699,13 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     for (let i = 0; i <= 8; i += 1) { const x = -9 + i * 2.25; pavilion.add(box(0.09, 6.9, 0.16, '#26282c', x, 3.55, 0.02), box(0.09, 6.9, 0.16, '#26282c', x, 3.55, -12.02)); }
     for (let i = 1; i < 5; i += 1) [-9.02, 9.02].forEach((x) => pavilion.add(box(0.16, 6.9, 0.09, '#26282c', x, 3.55, -i * 2.4)));
     [0.02, -12.02].forEach((z) => pavilion.add(box(18.1, 0.1, 0.18, '#26282c', 0, 2.75, z), box(18.1, 0.16, 0.2, '#26282c', 0, 0.26, z)));
-    pavilion.add(box(17.7, 0.06, 11.8, '#8a6240', 0, 6.86, -6), box(12, 5.4, 0.2, '#2a2438', 0, 2.9, -7.6), box(19.4, 0.16, 13.4, '#3a3b40', 0, 7.52, -6));
+    pavilion.add(box(17.7, 0.06, 11.8, '#8a6240', 0, 6.86, -6), box(16, 5.4, 0.2, '#2a2438', 0, 2.9, -7.6), box(19.4, 0.16, 13.4, '#3a3b40', 0, 7.52, -6));
     const lampGlow = material('#ffffff', { emissive: '#ffd9a0', emissiveIntensity: 2.2 });
     for (let i = 0; i < 6; i += 1) for (const z of [-1.4, -5.4]) { const can = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 16), lampGlow); can.position.set(-7.5 + i * 3, 6.81, z); pavilion.add(can); }
     // A neon line round the back wall, magenta into cyan.
-    [['#ff3fa4', -3], ['#38d6ff', 3]].forEach(([colour, x]) => pavilion.add(box(5.8, 0.06, 0.06, material(colour as string, { emissive: colour as string, emissiveIntensity: 2.6 }), x as number, 5.1, -7.45)));
+    [['#ff3fa4', -4], ['#38d6ff', 4]].forEach(([colour, x]) => pavilion.add(box(7.8, 0.06, 0.06, material(colour as string, { emissive: colour as string, emissiveIntensity: 2.6 }), x as number, 5.1, -7.45)));
     lounge.add(mergeStatic(pavilion));
-    const machines = arcade(lounge, [[-4, -3.5], [0, -3.5], [4, -3.5]]);
+    const machines = arcade(lounge, [[6, -3.5], [-2, -3.5], [2, -3.5], [-6, -3.5]]);
     const table = box(2.4, 0.9, 2.4, '#3a3b40', 0, 0.65, -8.5);
     const snake = snakeBoard();
     snake.object.position.set(0, 1.1, -8.5);
@@ -790,7 +824,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     bus.object.position.set(0.3, 0.9, -5);
     bus.object.scale.setScalar(1.5);
     group.add(bus.object);
-    interactions.garage = fromSculpture(bus);
+    const queue = busGame(group);
+    interactions.garage = { update: (time, dt, active) => { bus.update(time, dt, active); queue(time, dt, active); }, control: bus.control };
     const bulb = new Glow(0xffd7a0, 30, 16, 1.6);
     bulb.position.set(0, 6, -6);
     group.add(bulb);
@@ -821,8 +856,9 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     rover.object.position.set(-1, 0, 0);
     rover.object.scale.setScalar(4.2);
     group.add(rover.object);
-    const blade = plasmaBlade(group, new THREE.Vector3(6.5, 0, 3.2), [[4.2, 5.2, 0.8], [8.6, 4.6, 0.95], [6.9, 6.4, 0.6]]);
-    interactions.mars = { update: (time, dt, active) => { rover.update(time, dt, active); blade(time, dt, active); } };
+    const rig: BladeRig = { saber: new THREE.Group(), stand: new THREE.Vector3(6.5, 0, 3.2), taken: false };
+    const blade = plasmaBlade(group, rig.stand, [[4.2, 5.2, 0.8], [8.6, 4.6, 0.95], [6.9, 6.4, 0.6]], rig); const slice = sliceGame(group, rig);
+    interactions.mars = { update: (time, dt, active) => { rover.update(time, dt, active); blade(time, dt, active); slice(time, dt, active); } };
     scene.add(group);
     flats.push({ at, radius: 22 });
   }

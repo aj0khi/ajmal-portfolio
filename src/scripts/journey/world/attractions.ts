@@ -3,9 +3,13 @@
 // Each builder adds its objects to the site it's given and returns what has to run every frame.
 import * as THREE from 'three';
 import { closeup, say, type Shot } from '../closeup';
+import { game, launchers, type Game } from '../game';
+import { keep } from '../keep';
+import { log } from '../log';
 import { hitbox, hotspots } from '../play';
 import { sound } from '../sound';
 import { clamp, display, easeOut, fbm, lerp, materialMaker, seeded, smoothstep } from '../util';
+import type { BladeRig } from './games';
 import type { Interaction } from './sites';
 
 const paint = materialMaker(0.6);
@@ -46,30 +50,50 @@ export function penalties(pitch: THREE.Group, score: (goals: number, shots: numb
   const hair = new THREE.Mesh(new THREE.SphereGeometry(0.143, 20, 12, 0, 6.3, 0, 1.5), shorts); hair.position.set(-0.015, 1.715, 0); keeper.add(hair);
   shade(keeper); pitch.add(keeper);
 
-  const shot: Shot = { stop: 'soccer', eye: inside(pitch, SPOT + 5.2, 1.75, 1.2), look: inside(pitch, GOAL, 1.2, 0), fov: 38, hint: 'Click where you want to put it.' };
+  const shot: Shot = { stop: 'soccer', wide: 9.4, eye: inside(pitch, SPOT + 5.2, 1.75, 1.2), look: inside(pitch, GOAL, 1.2, 0), fov: 38, hint: '' };
+  // The keeper keeps notes: where every shot went, and where a shot tends to follow the last one.
+  // Before each kick he turns them into odds for six parts of the goal, shown on the goal mouth.
+  const ZONES = 6; const seen = (keep.get('shots') ?? '').split('').map(Number).filter((n) => n >= 0 && n < ZONES).slice(-40);
+  const zoneOf = (z: number, y: number) => (z < -1.15 ? 0 : z > 1.15 ? 2 : 1) + (y > 1.15 ? 3 : 0);
+  const odds = () => { const p = new Array<number>(ZONES).fill(1); seen.forEach((zone, i) => { p[zone] += 1.1 * 0.93 ** (seen.length - 1 - i); if (i && seen[i - 1] === seen[seen.length - 1]) p[zone] += 1.3; }); const sum = p.reduce((a, b) => a + b, 0); return p.map((n) => n / sum); };
+  const guess = document.createElement('canvas'); guess.width = 768; guess.height = 260; const g = guess.getContext('2d')!; const read = new THREE.CanvasTexture(guess); read.colorSpace = THREE.SRGBColorSpace;
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(HALF * 2, HIGH), new THREE.MeshBasicMaterial({ map: read, transparent: true, depthWrite: false, toneMapped: false })); sheet.position.set(GOAL + 0.05, HIGH / 2, 0); sheet.rotation.y = Math.PI / 2; sheet.visible = false; pitch.add(sheet);
+  const study = () => {
+    const p = odds(); const top = Math.max(...p); g.clearRect(0, 0, 768, 260); g.textAlign = 'center'; g.textBaseline = 'middle';
+    p.forEach((chance, zone) => { const column = 2 - (zone % 3); const x = column * 256; const y = zone > 2 ? 0 : 130; const heat = (chance - 1 / ZONES) * 3; g.fillStyle = heat > 0 ? `rgba(255,${Math.round(150 - heat * 150)},60,${Math.min(0.6, 0.16 + heat * 0.6)})` : 'rgba(70,224,176,0.14)'; g.fillRect(x + 3, y + 3, 250, 124); g.fillStyle = chance === top ? '#ffffff' : 'rgba(255,255,255,0.8)'; g.font = `800 ${chance === top ? 62 : 46}px ${display()}`; g.fillText(`${Math.round(chance * 100)}%`, x + 128, y + 66); });
+    read.needsUpdate = true;
+  };
+  const SHOTS = 7; let scored = 0; let taken = 0;
+  const def: Game = {
+    id: 'keeper', title: 'He’s reading you', rule: 'Click the goal to shoot. The numbers are where the keeper expects you, learned from every shot you’ve taken.', shot, show: (n) => `${n} of ${SHOTS}`, pads: [],
+    ready: () => { scored = taken = 0; flight = -1; study(); sheet.visible = true; }, leave: () => { sheet.visible = false; }
+  };
+  launchers.keeper = () => game.open(def);
   const from = new THREE.Vector3(SPOT, 0.17, 0); const to = new THREE.Vector3(); const dive = { z: 0, y: 0 };
   let flight = -1; let saved = false; let goals = 0; let shots = 0; let told = false; let hit = -9; let clock = 0;
   const shoot = (world?: THREE.Vector3) => {
-    if (closeup.current !== shot) { closeup.enter(shot); return; }
-    if (flight >= 0 || !world) return;
+    if (!game.on('keeper') || flight >= 0 || !world) return;
     to.copy(pitch.worldToLocal(world.clone())); to.x = GOAL;
     to.z = clamp(to.z, -4.4, 4.4); to.y = clamp(to.y, 0.17, 3.2);
-    // The keeper guesses a side, a little better than chance, and covers what he can reach.
-    const side = Math.random() < 0.62 ? Math.sign(to.z || 1) : [-1, 0, 1][Math.floor(Math.random() * 3)];
-    dive.z = side * (0.9 + Math.random() * 1.7); dive.y = Math.random() * 1.1;
+    // He picks by those odds, leaning toward the likeliest, and covers what he can reach.
+    const p = odds().map((chance) => chance ** 2.2); let draw = Math.random() * p.reduce((a, b) => a + b, 0); let zone = 0; while (zone < ZONES - 1 && (draw -= p[zone]) > 0) zone += 1;
+    dive.z = ((zone % 3) - 1) * 2.25 + (Math.random() - 0.5) * 0.4; dive.y = zone > 2 ? 0.95 : 0.1;
     const wide = Math.abs(to.z) > HALF - 0.12 || to.y > HIGH - 0.1;
-    saved = !wide && Math.abs(to.z - dive.z) < 0.95 && to.y < 1.75 + dive.y * 0.4;
+    saved = !wide && Math.abs(to.z - dive.z) < 1.2 && Math.abs(to.y - (zone > 2 ? 1.75 : 0.6)) < 0.85;
+    if (!wide) { seen.push(zoneOf(to.z, to.y)); if (seen.length > 40) seen.shift(); keep.set('shots', seen.join('')); }
+    taken += 1;
     flight = 0; told = false; shots += 1;
     sound.play('kick');
   };
   const spot = hitbox(1, 1, 1, SPOT, 0.4, 0); pitch.add(spot);
-  hotspots.push({ target: spot, stop: 'soccer', label: () => 'Take a penalty', lift: 0.6, ready: () => closeup.current !== shot, act: () => { shoot(); sound.play('whistle'); } });
+  hotspots.push({ target: spot, stop: 'soccer', label: () => 'Take on the keeper', lift: 0.6, ready: () => closeup.current !== shot, act: () => game.open(def) });
   const mouth = hitbox(0.2, 3.6, 9, GOAL, 1.8, 0); pitch.add(mouth);
   hotspots.push({ target: mouth, stop: 'soccer', label: () => 'Shoot', bare: true, ready: () => closeup.current === shot, act: shoot });
 
   return (time, dt) => {
     clock = time;
     if (flight < 0) {
+      if (game.on('keeper') && taken === 0) game.status(`Shot 1 of ${SHOTS}`, seen.length ? `${seen.length} shots studied` : 'He knows nothing yet');
       ball.position.copy(from);
       keeper.position.set(GOAL + 0.35, Math.abs(Math.sin(time * 3)) * 0.03, Math.sin(time * 1.5) * 0.5); keeper.rotation.x = 0;
     } else {
@@ -89,11 +113,12 @@ export function penalties(pitch: THREE.Group, score: (goals: number, shots: numb
       keeper.position.set(GOAL + 0.35, dive.y * leap * (1 - clamp((flight - 0.8) * 2)) , dive.z * leap * 0.75); keeper.rotation.x = Math.sign(dive.z) * leap * Math.min(1.25, Math.abs(dive.z) * 0.62);
       if (t >= 1 && !told) {
         told = true;
-        if (!saved && !wide) { goals += 1; hit = time; sound.play('cheer'); } else sound.play(saved ? 'save' : 'groan');
+        if (!saved && !wide) { goals += 1; scored += 1; hit = time; sound.play('cheer'); } else sound.play(saved ? 'save' : 'groan');
         score(goals, shots);
-        say(saved ? 'Saved.' : wide ? 'Off target.' : goals === 1 ? 'Goal.' : `Goal. ${goals} from ${shots}.`);
+        if (game.on('keeper')) { study(); game.status(`Shot ${Math.min(SHOTS, taken + 1)} of ${SHOTS}`, saved ? `Saved, ${scored} in` : wide ? `Wide, ${scored} in` : `Goal, ${scored} in`); }
       }
-      if (flight > 2.4) flight = -1;
+      if (flight > 1.7 && taken >= SHOTS && game.on('keeper')) game.finish(scored, scored >= 6 ? 3 : scored >= 4 ? 2 : scored >= 2 ? 1 : 0, seen.length > 12 ? `He has studied ${seen.length} of your shots. Break your habits.` : 'He remembers all of these. Next time will be harder.');
+      if (flight > 1.9) flight = -1;
     }
     // The net bulges where the ball went in, and settles.
     const since = clock - hit;
@@ -102,94 +127,6 @@ export function penalties(pitch: THREE.Group, score: (goals: number, shots: numb
       for (let i = 0; i < position.count; i += 1) { const y = mesh.rest[i * 3 + 1]; const z = mesh.rest[i * 3 + 2]; const d = (y - to.y) ** 2 + (z - to.z) ** 2; position.setX(i, mesh.rest[i * 3] - push * Math.exp(-d * 0.9)); }
       position.needsUpdate = true;
     }
-  };
-}
-
-// ---------- The arcade: Snake on the real cabinet ----------
-export function arcade(lounge: THREE.Group, spots: [number, number][]): Update {
-  const W = 256; const H = 208;
-  const screens = spots.map(([x, z], i) => {
-    const cabinet = new THREE.Group(); cabinet.position.set(x, 0.2, z);
-    const canvas = document.createElement('canvas'); canvas.width = W; canvas.height = H;
-    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-    const accent = ['#46e0b0', '#ff8a3c', '#8a7dff'][i];
-    // The cabinet's side profile, cut from one sheet and given its width.
-    const side = new THREE.Shape(([[0.5, 0], [0.5, 0.95], [0.72, 1.08], [0.68, 1.2], [0.3, 1.32], [0.12, 2.0], [0.42, 2.12], [0.4, 2.42], [-0.5, 2.42], [-0.5, 0]] as const).map(([a, b]) => new THREE.Vector2(a, b)));
-    const panel = new THREE.ExtrudeGeometry(side, { depth: 0.06, bevelEnabled: false }); const inner = new THREE.ExtrudeGeometry(side, { depth: 1.1, bevelEnabled: false });
-    const trim = paint(accent, { roughness: 0.4 }); const black = paint('#15161b', { roughness: 0.45 });
-    const turn = (g: THREE.BufferGeometry, m: THREE.Material, at: number, s = 1) => { const mesh = new THREE.Mesh(g, m); mesh.rotation.y = -Math.PI / 2; mesh.position.x = at; mesh.scale.set(s, s, 1); cabinet.add(mesh); return mesh; };
-    turn(inner, black, 0.55, 0.985); turn(panel, trim, 0.62); turn(panel, trim, -0.56);
-    const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.62), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })); glass.position.set(0, 1.665, 0.232); glass.rotation.x = -0.26; cabinet.add(glass);
-    const marquee = document.createElement('canvas'); marquee.width = 512; marquee.height = 128; const m = marquee.getContext('2d')!;
-    const title = ['SNAKE', 'AIRCADE', 'PROOFLY'][i]; const sign = new THREE.CanvasTexture(marquee); sign.colorSpace = THREE.SRGBColorSpace;
-    const letter = () => { m.fillStyle = '#0c0d12'; m.fillRect(0, 0, 512, 128); m.fillStyle = accent; m.font = `800 92px ${display()}`; m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillText(title, 256, 70); sign.needsUpdate = true; };
-    letter(); document.fonts?.ready.then(letter, () => undefined);
-    const head = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.27), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false })); head.position.set(0, 2.265, 0.43); head.rotation.x = 0.06; cabinet.add(head);
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.13, 10), paint('#c9ccd0', { metalness: 0.8 })); stick.position.set(-0.24, 1.24, 0.5); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), paint('#d8342c', { roughness: 0.25 })); knob.position.set(-0.24, 1.31, 0.5); cabinet.add(stick, knob);
-    [0.08, 0.2, 0.32].forEach((bx, b) => { const button = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 16), paint(['#f2a541', accent, '#f3eee4'][b], { roughness: 0.3 })); button.position.set(bx, 1.245 - (b === 1 ? 0.012 : 0), 0.5 + (b === 1 ? 0.03 : 0)); button.rotation.x = 0.3; cabinet.add(button); });
-    shade(cabinet); lounge.add(cabinet);
-    return { cabinet, canvas, c: canvas.getContext('2d')!, texture, accent, knob, stick };
-  });
-
-  const N = 16; const M = 13; const cell = 16;
-  type Cell = { x: number; y: number };
-  let body: Cell[] = []; let way: Cell = { x: 1, y: 0 }; let turns: Cell[] = []; let food: Cell = { x: 11, y: 6 }; let over = false; let clock = 0; let best = 0; let playing = false; let waiting = false;
-  const grow = () => { do food = { x: Math.floor(Math.random() * N), y: 1 + Math.floor(Math.random() * (M - 1)) }; while (body.some((b) => b.x === food.x && b.y === food.y)); };
-  const reset = () => { body = [{ x: 5, y: 6 }, { x: 4, y: 6 }, { x: 3, y: 6 }]; way = { x: 1, y: 0 }; turns = []; over = false; grow(); };
-  reset();
-  const steer = (x: number, y: number) => { const last = turns[turns.length - 1] ?? way; if (turns.length < 3 && last.x !== -x && last.y !== -y && !(last.x === x && last.y === y)) turns.push({ x, y }); };
-  const [main] = screens;
-  const paintSnake = (time: number) => {
-    const c = main.c; c.fillStyle = '#07120f'; c.fillRect(0, 0, W, H);
-    c.fillStyle = 'rgba(70,224,176,0.07)'; for (let y = 1; y < M; y += 1) for (let x = y % 2; x < N; x += 2) c.fillRect(x * cell, y * cell, cell, cell);
-    c.fillStyle = '#ff6a5c'; c.beginPath(); c.arc(food.x * cell + 8, food.y * cell + 8, 5 + Math.sin(time * 6), 0, 7); c.fill();
-    body.forEach((b, i) => { c.fillStyle = i ? `hsl(${160 - i * 1.6} 70% ${Math.max(30, 60 - i)}%)` : '#d9ffee'; c.beginPath(); c.roundRect(b.x * cell + 1, b.y * cell + 1, cell - 2, cell - 2, 5); c.fill(); });
-    c.fillStyle = '#0c1f1a'; c.fillRect(0, 0, W, cell); c.font = `800 14px ${display()}`; c.textBaseline = 'middle'; c.fillStyle = '#46e0b0'; c.textAlign = 'left'; c.fillText(`SCORE ${body.length - 3}`, 6, 9); c.textAlign = 'right'; c.fillText(`BEST ${best}`, W - 6, 9);
-    if (over || !playing || waiting) { c.fillStyle = 'rgba(4,8,8,0.66)'; c.fillRect(0, 78, W, 58); c.textAlign = 'center'; c.fillStyle = '#f3eee4'; c.font = `800 26px ${display()}`; c.fillText(over ? 'GAME OVER' : waiting ? 'READY' : 'INSERT COIN', W / 2, 98); if (over || Math.sin(time * 4) > -0.3) { c.font = `800 14px ${display()}`; c.fillStyle = '#46e0b0'; c.fillText(over ? 'SPACE TO PLAY AGAIN' : waiting ? 'STEER TO START' : 'CLICK TO PLAY', W / 2, 121); } }
-    main.texture.needsUpdate = true;
-  };
-  const step = () => {
-    way = turns.shift() ?? way; const head = { x: body[0].x + way.x, y: body[0].y + way.y };
-    if (head.x < 0 || head.x >= N || head.y < 1 || head.y >= M || body.slice(0, -1).some((b) => b.x === head.x && b.y === head.y)) { over = true; best = Math.max(best, body.length - 3); if (playing) sound.play('over'); return; }
-    body.unshift(head);
-    if (head.x === food.x && head.y === food.y) { grow(); if (playing) sound.play('eat'); } else body.pop();
-  };
-  const at = main.cabinet;
-  const shot: Shot = {
-    stop: 'lounge', eye: inside(at, 0, 1.88, 1.75), look: inside(at, 0, 1.63, 0.2), fov: 34, holds: true, hint: 'Arrows or WASD to steer. Swipe on a phone.',
-    key: (name) => {
-      const turn = ({ arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1], arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] } as Record<string, [number, number]>)[name];
-      if (turn) { waiting = false; steer(...turn); return true; }
-      if (name === ' ' || name === 'enter') { if (over) reset(); return true; }
-      return false;
-    },
-    leave: () => { playing = false; reset(); }
-  };
-  const play = () => { if (closeup.current === shot) { if (over) reset(); return; } reset(); playing = waiting = true; closeup.enter(shot); sound.play('beep'); };
-  const grip = hitbox(1.3, 2.5, 1.3, 0, 1.25, 0); at.add(grip);
-  hotspots.push({ target: grip, stop: 'lounge', label: () => 'Play Snake', lift: 1.3, ready: () => closeup.current !== shot, act: play });
-  const face = hitbox(1, 0.8, 0.1, 0, 1.66, 0.3); at.add(face);
-  let begun: THREE.Vector3 | null = null; const probe = new THREE.Plane(); const p = new THREE.Vector3();
-  const touch = (ray: THREE.Ray) => { probe.setFromNormalAndCoplanarPoint(ray.direction, inside(at, 0, 1.66, 0.25)); return ray.intersectPlane(probe, p) ? at.worldToLocal(p.clone()) : null; };
-  hotspots.push({ target: face, stop: 'lounge', label: () => 'Steer', bare: true, ready: () => closeup.current === shot, act: () => { if (over) reset(); },
-    drag: { start: (ray) => { begun = touch(ray); }, move: (ray) => { const now = touch(ray); if (!now || !begun) return; const dx = now.x - begun.x; const dy = now.y - begun.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < 0.09) return; waiting = false; if (Math.abs(dx) > Math.abs(dy)) steer(Math.sign(dx), 0); else steer(0, -Math.sign(dy)); begun = now; } } });
-
-  // The other two run attract screens: a tilting ball run, and a signature being checked.
-  const attract = (time: number) => {
-    const [, tilt, proof] = screens;
-    { const c = tilt.c; c.fillStyle = '#160b05'; c.fillRect(0, 0, W, H); const a = Math.sin(time * 0.9) * 0.24; c.save(); c.translate(W / 2, H / 2 + 20); c.rotate(a); c.strokeStyle = '#ff8a3c'; c.lineWidth = 5; c.strokeRect(-92, -46, 184, 92); c.beginPath(); c.moveTo(-40, -46); c.lineTo(-40, 14); c.moveTo(36, 46); c.lineTo(36, -14); c.stroke(); c.fillStyle = '#ffe1c4'; c.beginPath(); c.arc(Math.sin(time * 0.9 - 0.7) * 74, 32 * Math.cos(time * 0.9), 9, 0, 7); c.fill(); c.restore(); c.fillStyle = '#ff8a3c'; c.font = `800 22px ${display()}`; c.textAlign = 'center'; c.fillText('TILT YOUR HEAD', W / 2, 26); tilt.texture.needsUpdate = true; }
-    { const c = proof.c; c.fillStyle = '#0b0a18'; c.fillRect(0, 0, W, H); const k = (time * 0.35) % 1; c.fillStyle = '#e9e6ff'; c.beginPath(); c.roundRect(52, 34, 152, 126, 6); c.fill(); c.fillStyle = '#b8b2e0'; for (let i = 0; i < 5; i += 1) c.fillRect(68, 52 + i * 15, 120 - (i % 3) * 24, 6); c.strokeStyle = '#5b4be0'; c.lineWidth = 3; c.beginPath(); for (let x = 0; x <= 80 * Math.min(1, k * 2.4); x += 2) c.lineTo(72 + x, 142 + Math.sin(x * 0.35) * 7 * Math.cos(x * 0.06)); c.stroke(); if (k > 0.5) { c.fillStyle = '#46e0b0'; c.beginPath(); c.arc(184, 142, 13, 0, 7); c.fill(); c.strokeStyle = '#07120f'; c.lineWidth = 4; c.beginPath(); c.moveTo(178, 142); c.lineTo(183, 148); c.lineTo(191, 136); c.stroke(); } c.fillStyle = '#8a7dff'; c.font = `800 20px ${display()}`; c.textAlign = 'center'; c.fillText(k > 0.5 ? 'SIGNATURE VALID' : 'SIGNING', W / 2, 186); proof.texture.needsUpdate = true; }
-  };
-  let drawn = -1;
-  return (time, dt, active) => {
-    if (active < 0.05) return;
-    clock += dt;
-    // Left alone, the cabinet plays itself toward the food.
-    if (!playing && !over && clock > 0.13) { const h = body[0]; const dx = Math.sign(food.x - h.x); const dy = Math.sign(food.y - h.y); if (dx && way.x !== -dx) steer(dx, 0); else if (dy && way.y !== -dy) steer(0, dy); }
-    const pace = playing ? Math.max(0.075, 0.15 - body.length * 0.0022) : 0.14;
-    if (clock > pace) { clock = 0; if (waiting) return void (time - drawn > 0.05 && (drawn = time, paintSnake(time))); if (!over) step(); else if (!playing) reset(); }
-    if (time - drawn > 0.05) { drawn = time; paintSnake(time); attract(time); }
-    main.knob.position.x = lerp(main.knob.position.x, -0.24 + (playing ? way.x * 0.03 : 0), 0.3);
   };
 }
 
@@ -237,7 +174,7 @@ export function recorder(cart: THREE.Group, chain: THREE.Object3D): Interaction 
   const act = () => {
     closeup.enter(shot);
     if (run !== 0) return;
-    if (clock === 0) { run = 1; sound.play('smash'); say('Impact. The memory unit survived.'); } else { run = -0.75; sound.play('rewind'); say('Replaying its last seconds.'); }
+    if (clock === 0) { run = 1; sound.play('smash'); log.did('smash'); say('Impact. The memory unit survived.'); } else { run = -0.75; sound.play('rewind'); say('Replaying its last seconds.'); }
   };
   const grip = hitbox(1.5, 1.2, 1.2, 0, 1.27, 0); cart.add(grip);
   hotspots.push({ target: grip, stop: 'blackbox', label: () => (clock > 0 ? 'Replay its last seconds' : 'Smash the recorder'), lift: 0.1, act });
@@ -256,10 +193,10 @@ export function recorder(cart: THREE.Group, chain: THREE.Object3D): Interaction 
 // ---------- The Mars yard: the plasma blade ----------
 // An illustration of the idea in the preprint (a hand-held confined-plasma cutting blade). The
 // paper is a feasibility study: no such blade has been built, and the page says so.
-export function plasmaBlade(yard: THREE.Group, at: THREE.Vector3, spots: [number, number, number][]): Update {
+export function plasmaBlade(yard: THREE.Group, at: THREE.Vector3, spots: [number, number, number][], rig: BladeRig): Update {
   const stand = new THREE.Group(); stand.position.copy(at); yard.add(stand);
   const metal = paint('#b4b8bd', { metalness: 0.9, roughness: 0.28 }); const grip = paint('#1a1b20', { roughness: 0.7 });
-  const saber = new THREE.Group(); stand.add(saber);
+  const saber = rig.saber; stand.add(saber);
   const tube = (r: number, l: number, m: THREE.Material, y: number) => { const part = new THREE.Mesh(new THREE.CylinderGeometry(r, r, l, 28), m); part.position.y = y; part.castShadow = true; saber.add(part); };
   tube(0.075, 0.62, metal, 0); tube(0.082, 0.3, grip, -0.12); [-0.22, -0.16, -0.1, -0.04].forEach((y) => tube(0.088, 0.022, metal, y)); tube(0.1, 0.09, metal, 0.3); tube(0.09, 0.05, paint('#c2703d', { metalness: 0.9, roughness: 0.35 }), 0.21);
   const spec = { uTime: { value: 0 }, uOn: { value: 0 } }; const LONG = 2.3;
@@ -309,7 +246,8 @@ export function plasmaBlade(yard: THREE.Group, at: THREE.Vector3, spots: [number
     now = time; spec.uTime.value = time % 100;
     spec.uOn.value += ((active > 0.5 ? 1 : 0) - spec.uOn.value) * (1 - Math.exp(-dt * 7));
     if (active > 0.02) sound.level('plasma', active * (0.02 + (victim >= 0 ? 0.05 : 0))); else sound.level('plasma', 0);
-    if (victim < 0) {
+    if (rig.taken) victim = -1;
+    else if (victim < 0) {
       saber.position.copy(rest.position); saber.position.y += Math.sin(time * 1.6) * 0.06; from.setFromEuler(rest.turn); saber.quaternion.slerp(from, 0.2); saber.rotateY(dt * 0.6);
     } else {
       since += dt; const rock = rocks[victim];

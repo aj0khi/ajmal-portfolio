@@ -5,7 +5,7 @@ import { season, seasonGlsl } from './weather';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from '../util';
-import { picture } from './surfaces';
+import { cloudShade, cloudShadeGlsl, noiseMap, picture } from './surfaces';
 
 const wind = { value: 0 };
 export const setWind = (time: number) => { wind.value = time % 3600; };
@@ -255,9 +255,9 @@ export function growGrass(scene: THREE.Scene, tufts: Tuft[]) {
   blades.setIndex(index);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uWind = wind; shader.uniforms.uSeason = season;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform float uWind;\n${seasonGlsl}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat here = seasonNear(instanceMatrix[3].xz);\nvColor.rgb = mix(vColor.rgb, vec3(0.72, 0.77, 0.85), here * max(uSeason.z, 0.0) * smoothstep(0.02, 0.14, position.y));\nvColor.rgb = mix(vColor.rgb, vec3(0.46, 0.34, 0.13), here * max(-uSeason.z, 0.0) * 0.9);\nfloat gust = sin(uWind * 1.6 + instanceMatrix[3].x * 0.6 + instanceMatrix[3].z * 0.4);\ntransformed.x += gust * position.y * position.y * 0.5;');
+    shader.uniforms.uWind = wind; shader.uniforms.uSeason = season; shader.uniforms.uCloudShade = cloudShade; shader.uniforms.noiseMap = noiseMap;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform float uWind; uniform sampler2D noiseMap;\n${seasonGlsl}\n${cloudShadeGlsl}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat here = seasonNear(instanceMatrix[3].xz);\nvColor.rgb = mix(vColor.rgb, vec3(0.72, 0.77, 0.85), here * max(uSeason.z, 0.0) * smoothstep(0.02, 0.14, position.y));\nvColor.rgb = mix(vColor.rgb, vec3(0.46, 0.34, 0.13), here * max(-uSeason.z, 0.0) * 0.9);\n// Gusts roll across the field: a slow wave of noise bends the blades and shows their pale backs.\nvec2 stand = instanceMatrix[3].xz; float roll = textureLod(noiseMap, (stand * 0.11 - vec2(uWind * 0.55, uWind * 0.2)) / 256.0, 0.0).r;\nfloat gust = sin(uWind * 1.6 + stand.x * 0.6 + stand.y * 0.4) * 0.6 + smoothstep(0.5, 0.85, roll) * 2.4;\nfloat bend = gust * position.y * position.y; transformed.x += bend * 0.5; transformed.y -= bend * 0.12;\nvColor.rgb *= underCloud(stand) * (1.0 + smoothstep(0.5, 0.85, roll) * 0.45 * smoothstep(0.05, 0.25, position.y));');
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };
   const group = new THREE.Group();
@@ -273,4 +273,37 @@ export function growGrass(scene: THREE.Scene, tufts: Tuft[]) {
   });
   scene.add(group);
   return group;
+}
+
+export interface Bloom { x: number; y: number; z: number; size: number; tone: THREE.Color; metres: number }
+/** Wildflowers in the meadow: a stem, two leaves and a ring of petals round a yellow eye. */
+export function growFlowers(field: THREE.Group, blooms: Bloom[]) {
+  const position: number[] = []; const normal: number[] = []; const color: number[] = [];
+  const triangle = (a: number[], b: number[], c: number[], tone: number[]) => { [a, b, c].forEach((v) => { position.push(...v); normal.push(0, 1, 0); color.push(...tone); }); };
+  const H = 0.34; const green = [0.1, 0.2, 0.05];
+  triangle([-0.007, 0, 0], [0.007, 0, 0], [0, H, 0], green); triangle([0, 0, -0.007], [0, 0, 0.007], [0, H, 0], green);
+  triangle([0, 0.05, 0], [0.085, 0.13, 0.012], [0.03, 0.12, -0.016], green); triangle([0, 0.08, 0], [-0.075, 0.16, 0.014], [-0.025, 0.15, -0.018], green);
+  const PETALS = 6;
+  for (let i = 0; i < PETALS; i += 1) {
+    const a = (i / PETALS) * Math.PI * 2; const at = (r: number, turn: number, y: number) => [Math.cos(a + turn) * r, H + y, Math.sin(a + turn) * r];
+    triangle(at(0.012, 0, 0), at(0.05, -0.42, 0.012), at(0.075, 0, 0.004), [0.8, 0.8, 0.8]); triangle(at(0.012, 0, 0), at(0.075, 0, 0.004), at(0.05, 0.42, 0.012), [1, 1, 1]);
+    triangle([0, H + 0.02, 0], at(0.021, 0, 0.012), at(0.021, (Math.PI * 2) / PETALS, 0.012), [1.6, 1.1, 0.12]);
+  }
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); shape.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); shape.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind; shader.uniforms.uCloudShade = cloudShade; shader.uniforms.noiseMap = noiseMap;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform float uWind; uniform sampler2D noiseMap;\n${cloudShadeGlsl}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec2 stand = instanceMatrix[3].xz; float roll = textureLod(noiseMap, (stand * 0.11 - vec2(uWind * 0.55, uWind * 0.2)) / 256.0, 0.0).r;\ntransformed.x += (sin(uWind * 1.9 + stand.x + stand.y * 0.7) * 0.5 + smoothstep(0.5, 0.85, roll) * 1.8) * position.y * position.y * 0.6;\nvColor.rgb *= underCloud(stand);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+  };
+  const batches = new Map<number, Bloom[]>();
+  blooms.forEach((bloom) => { const key = Math.floor(bloom.metres / 24); const list = batches.get(key) ?? []; list.push(bloom); batches.set(key, list); });
+  const place = new THREE.Object3D();
+  batches.forEach((list) => {
+    const mesh = new THREE.InstancedMesh(shape, material, list.length);
+    list.forEach((bloom, i) => { place.position.set(bloom.x, bloom.y - 0.01, bloom.z); place.rotation.set((i % 5) * 0.07 - 0.14, i * 2.4, (i % 7) * 0.05 - 0.15); place.scale.setScalar(bloom.size); place.updateMatrix(); mesh.setMatrixAt(i, place.matrix); mesh.setColorAt(i, bloom.tone); });
+    mesh.computeBoundingSphere(); field.add(mesh);
+  });
 }

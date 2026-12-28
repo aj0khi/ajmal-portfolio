@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { flight, follow, stops, type StopId } from '../../../data/journey';
 import { cloudPuffs, fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
 import { peaceBridge } from './calgary';
-import { growGrass, plantShrubs, plantTrees, setWind, type Planting, type Tuft } from './foliage';
+import { growFlowers, growGrass, plantShrubs, plantTrees, setWind, type Bloom, type Planting, type Tuft } from './foliage';
 import { groundMaterial, roadMaterial, shoulderMaterial, wornPaint } from './ground';
 import { biomes, biomeWeights, createLand, earthRoad, river, ROAD_WIDTH, type Ridge } from './route';
 import { castConcrete, metricBox, noiseGlsl, noiseMap, picture } from './surfaces';
@@ -404,6 +404,19 @@ export function createEarth(still: boolean) {
     }
   }
   const meadow = growGrass(scene, tufts);
+  // Wildflowers in drifts: one colour leads each drift, the way they seed themselves.
+  {
+    const kinds = ['#f4f1ea', '#f7c62f', '#8f6bdc', '#e8507a', '#4f86e8', '#ff8a3c'].map((c) => new THREE.Color(c)); const blooms: Bloom[] = [];
+    for (let attempt = 0; attempt < 26000 && blooms.length < 6500; attempt += 1) {
+      const m = random() * 520; const side = random() < 0.5 ? -1 : 1; const p = road.beside(m, side * (4.2 + random() ** 1.4 * 17));
+      const drift = fbm(p.x * 0.075 + 13, p.z * 0.075 + 5, 3); if (drift < 0.49 && random() < 0.94) continue;
+      const near = road.nearest(p.x, p.z);
+      if (near.distance < 3.8 || biomeWeights(near.metres)[3] > 0.25 || river.distance(p.x, p.z) < river.width / 2 + 5 || built(p.x, p.z)) continue;
+      const lead = Math.floor(fbm(p.x * 0.03 + 90, p.z * 0.03 + 4, 2) * 14) % kinds.length; const kind = kinds[random() < 0.72 ? lead : Math.floor(random() * kinds.length)];
+      blooms.push({ x: p.x, y: land.heightAt(p.x, p.z), z: p.z, metres: near.metres, size: 1.1 + random() * 0.95, tone: kind.clone().multiplyScalar(0.75 + random() * 0.35) });
+    }
+    growFlowers(meadow, blooms);
+  }
 
   // The Rockies on the western horizon: one ridged range, snow lying where it's high and not too
   // steep, hazed toward the sky colour so it sits far away.
@@ -428,8 +441,23 @@ export function createEarth(still: boolean) {
     }
     range.setAttribute('color', new THREE.BufferAttribute(shades, 3));
     rangeMaterial.onBeforeCompile = (shader) => {
-      shader.uniforms.uHaze = { value: haze };
-      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHaze;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uHaze, 0.42);\n#include <opaque_fragment>');
+      shader.uniforms.uHaze = { value: haze }; shader.uniforms.noiseMap = noiseMap;
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCrag;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCrag = position;');
+      // Crags finer than the mesh: gullies running down the faces, thrust beds across them, and
+      // snow that holds in the hollows and slides off the ribs.
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <map_fragment>', `
+          float gully = fbm2(vec2((vCrag.x + vCrag.z) * 0.085, vCrag.y * 0.022) + 3.0); float beds = vnoise(vec2(vCrag.y * 0.2 + fbm3(vCrag.xz * 0.02) * 7.0, vCrag.z * 0.012)); float grain = fbm2(vCrag.xz * 0.19 + vCrag.y * 0.11);
+          float crag = gully * 0.6 + beds * 0.16 + grain * 0.34;
+          float snowy = smoothstep(0.45, 0.8, diffuseColor.b * vColor.b);
+          vec3 undoTint = 1.0 / max(vColor.rgb, vec3(0.05));
+          float holds = smoothstep(0.4, 0.62, crag + (vCrag.y - 150.0) * 0.0024);
+          vec3 face = mix(vec3(0.085, 0.095, 0.12), vec3(0.2, 0.2, 0.215), grain) * (0.75 + beds * 0.5);
+          diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + crag * 0.6), undoTint * mix(face, vec3(0.86, 0.9, 0.97), holds), smoothstep(70.0, 125.0, vCrag.y + gully * 40.0));`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec3 sx = dFdx(-vViewPosition); vec3 sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal); vec3 r2 = cross(normal, sx); float det = dot(sx, r1); float lift = crag * 34.0;
+            vec3 lean = sign(det) * (dFdx(lift) * r1 + dFdy(lift) * r2); normal = normalize(abs(det) * normal - lean); }`)
+        .replace('#include <common>', `#include <common>\nuniform vec3 uHaze; varying vec3 vCrag;\n${noiseGlsl}`).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uHaze, 0.3 + 0.28 * (1.0 - smoothstep(0.0, 190.0, vCrag.y)));\n#include <opaque_fragment>');
     };
     scene.add(new THREE.Mesh(range, rangeMaterial));
   }

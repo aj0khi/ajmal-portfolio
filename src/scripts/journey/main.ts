@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { wireControls, wireKiosks } from './controls';
+import { game } from './game';
 import { closeup } from './closeup';
 import { createDirector } from './director';
 import { wireExtras } from './extras';
@@ -185,7 +186,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     // Parallax: the camera drifts a little with the cursor and turns back toward what it was
     // looking at, so near things slide against far ones and the model reads as solid. Eased,
     // hover-only, and off with reduced motion.
-    const roaming = director.explore.active || closeup.current !== null;
+    const roaming = director.explore.active || director.lander.active || director.photo.on || closeup.current !== null;
     const aimX = pointer && !cuts && !roaming ? pointer.x : 0;
     const aimY = pointer && !cuts && !roaming ? pointer.y : 0;
     const follow = 1 - Math.exp(-dt * 2.5);
@@ -209,7 +210,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     if (!stacked.matches) camera.setViewOffset(width, height, -0.17 * width * shift, 0, width, height);
     else camera.setViewOffset(width, height, 0, Math.min(0.32 * height, 0.5 * cardHeight) * shift, width, height);
     camera.updateProjectionMatrix();
-    extras.update(out, arrived);
+    extras.update(out, arrived, dt);
     // Smoke particles are sized in world units: pixels per unit at distance 1.
     // gl_PointSize is in drawing-buffer pixels, so include the pixel ratio.
     const pixelsPerUnit = (height * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
@@ -233,8 +234,11 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
       // A trace of the tilt-shift only: at full strength it makes the world look like a model.
       post.render(out.scene, camera, out.look, out.tilt * 0.3, focus);
     } else renderer.render(out.scene, camera);
+    if (snap) { const done = snap; snap = null; done(canvas); } // the picture only exists until this frame ends
   };
 
+  let snap: ((picture: HTMLCanvasElement) => void) | null = null;
+  addEventListener('journey:snap', (event) => { snap = (event as CustomEvent<(picture: HTMLCanvasElement) => void>).detail; });
   let running = false;
   const run = (on: boolean) => {
     if (on === running) return;
@@ -246,7 +250,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   // Not in a hidden tab. The scene shows behind the whole page, ending included.
   document.addEventListener('visibilitychange', () => run(!document.hidden));
   // With ?perf in the address (or in development), tests can read and time the scene.
-  if (import.meta.env.DEV || /[?&]perf/.test(location.search)) Object.assign(window, { __journey: { camera, director, renderer, scroll, tier: () => tierNames[tier] } });
+  if (import.meta.env.DEV || /[?&]perf/.test(location.search)) Object.assign(window, { __journey: { camera, director, renderer, scroll, game, tier: () => tierNames[tier] } });
   run(!document.hidden);
   // Compile every material's shader for all three scenes up front, off the main thread where
   // the browser can (KHR_parallel_shader_compile). Otherwise each new area compiles its

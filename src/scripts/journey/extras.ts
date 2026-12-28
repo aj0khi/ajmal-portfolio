@@ -7,6 +7,11 @@ import type { createDirector } from './director';
 import { flagWall, type Planted, type Wall } from './flags';
 import { keep, ROCKS, rocks } from './keep';
 import { paints } from './paints';
+import { game, GAMES, launchers, type GameId } from './game';
+import { createGameHud } from './gamehud';
+import { log, type Find } from './log';
+import { games } from '../../data/games';
+import { stops } from '../../data/journey';
 import { createPicker, hitbox, hotspots } from './play';
 import type { JourneyScroll } from './scroll';
 import { sound } from './sound';
@@ -68,6 +73,7 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
     toastTimer = window.setTimeout(() => toast.classList.remove('is-up'), 4200);
   };
   rocks.watch((count, fresh) => {
+    { const row = document.querySelector('[data-find="rocks"]'); row?.classList.toggle('is-found', count >= ROCKS); const left = one('find-rocks'); if (left) left.textContent = `${count}/${ROCKS}`; }
     if (tally) { tally.hidden = count === 0; tally.textContent = `${count} / ${ROCKS} moon rocks`; }
     page.classList.toggle('has-gold', count >= ROCKS);
     if (!fresh) return;
@@ -79,11 +85,84 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
   addEventListener('journey:open', (event) => {
     const dialog = document.getElementById((event as CustomEvent<string>).detail) as HTMLDialogElement | null;
     if (!dialog || dialog.open) return;
-    sound.play('cloth');
+    sound.play('cloth'); log.did('banner');
     dialog.showModal();
     pause(true); // wireKiosks lets go again when it closes
   });
   addEventListener('journey:say', (event) => say((event as CustomEvent<string>).detail));
+
+  // ---------- Games ----------
+  createGameHud(pause); // before the close-ups, so its keys come first
+  const starRows = [...document.querySelectorAll<HTMLElement>('[data-stars]')]; const totals = [...document.querySelectorAll<HTMLElement>('[data-star-total]')];
+  let shownStars = -1;
+  const tallyStars = () => {
+    if (game.total === shownStars) return; const first = shownStars < 0; shownStars = game.total;
+    starRows.forEach((row) => { const n = game.stars(row.dataset.stars!); row.innerHTML = [0, 1, 2].map((i) => (i < n ? '<b></b>' : '<i></i>')).join(''); });
+    totals.forEach((total) => { total.textContent = `${shownStars}/${GAMES.length * 3}`; });
+    if (!first && shownStars === GAMES.length * 3) say('All 36 stars. That is the whole road, mastered.');
+  };
+  game.watch(tallyStars); tallyStars();
+  const launch = (id: GameId) => {
+    if (id !== 'craters' && explore.active) goBack();
+    launchers[id]?.();
+  };
+  document.querySelectorAll<HTMLElement>('[data-play]').forEach((button) => button.addEventListener('click', () => launch(button.dataset.play as GameId)));
+  // From the list: drive there first, then start once the rover has parked.
+  let heading: { id: GameId; stop: StopId; since: number } | null = null;
+  document.querySelectorAll<HTMLElement>('[data-goto-game]').forEach((button) => button.addEventListener('click', () => {
+    const entry = games.find(({ id }) => id === button.dataset.gotoGame); if (!entry) return;
+    drawer(false); if (explore.active) goBack(); heading = { id: entry.id as GameId, stop: entry.stop, since: performance.now() };
+    scroll.goToStop(stops.findIndex(({ id }) => id === entry.stop));
+  }));
+  addEventListener('journey:explore', () => setOut());
+  // The lander takes over the screen without a close-up, so the page is held here.
+  let flying = false; const hold = () => { if (flying === director.lander.active) return; flying = !flying; pause(flying); };
+  game.watch(hold); addEventListener('journey:landed', hold);
+
+  // ---------- Things to do ----------
+  const panel = document.querySelector<HTMLElement>('[data-extras]'); const opener = one('extras-open');
+  if (opener) opener.hidden = false;
+  const drawer = (open: boolean) => {
+    if (!panel || panel.classList.contains('is-open') === open) return;
+    panel.classList.toggle('is-open', open); panel.toggleAttribute('inert', !open); opener?.setAttribute('aria-expanded', String(open));
+    if (open) panel.querySelector<HTMLElement>('[data-extras-close]')?.focus({ preventScroll: true }); else opener?.focus({ preventScroll: true });
+  };
+  opener?.addEventListener('click', () => drawer(!panel?.classList.contains('is-open'))); one('extras-close')?.addEventListener('click', () => drawer(false));
+  panel?.setAttribute('data-lenis-prevent', '');
+  addEventListener('keydown', (event) => { if (event.key === 'Escape' && panel?.classList.contains('is-open')) { event.stopImmediatePropagation(); drawer(false); } }, { capture: true });
+  const skies = [...document.querySelectorAll<HTMLElement>('[data-sky]')];
+  skies.forEach((chip) => chip.addEventListener('click', () => {
+    director.sky.state.mood = chip.dataset.sky as 'auto'; skies.forEach((other) => other.setAttribute('aria-pressed', String(other === chip))); sound.play('radio');
+    if (chip.dataset.sky === 'night') { log.did('night'); say('Night. Look up: the northern lights are out.'); }
+  }));
+  const rows = [...document.querySelectorAll<HTMLElement>('[data-find]')]; const rockCount = one('find-rocks');
+  
+  log.watch((fresh) => { rows.forEach((row) => { if (row.dataset.find !== 'rocks') row.classList.toggle('is-found', log.has(row.dataset.find as Find)); }); if (fresh && log.count === rows.length - 1) say('Every find found. Nothing on this road got past you.'); });
+
+  // ---------- Photo mode ----------
+  const { photo } = director; const camera_ = document.querySelector<HTMLElement>('[data-photo]');
+  const frameUp = (on: boolean) => { if (photo.on === on) return; photo.on = on; photo.yaw = photo.pitch = 0; photo.zoom = 1; page.classList.toggle('is-photo', on); camera_?.toggleAttribute('inert', !on); pause(on); if (on) { drawer(false); one('photo-shoot')?.focus({ preventScroll: true }); } };
+  one('photo-open')?.addEventListener('click', () => frameUp(true)); one('photo-close')?.addEventListener('click', () => frameUp(false));
+  addEventListener('keydown', (event) => { if (photo.on && event.key === 'Escape') { event.stopImmediatePropagation(); frameUp(false); } }, { capture: true });
+  const fingers = new Map<number, { x: number; y: number }>();
+  addEventListener('pointerdown', (event) => { if (photo.on && !(event.target as Element).closest('button')) fingers.set(event.pointerId, { x: event.clientX, y: event.clientY }); });
+  addEventListener('pointermove', (event) => {
+    const was = fingers.get(event.pointerId); if (!was || !photo.on) return; const others = [...fingers].filter(([id]) => id !== event.pointerId).map(([, at]) => at);
+    if (others.length) { const [o] = others; photo.zoom = clamp(photo.zoom * (Math.hypot(was.x - o.x, was.y - o.y) / Math.max(20, Math.hypot(event.clientX - o.x, event.clientY - o.y))), 0.3, 2.4); }
+    else { photo.yaw -= (event.clientX - was.x) * 0.005; photo.pitch = clamp(photo.pitch + (event.clientY - was.y) * 0.004, -1.2, 1.2); }
+    was.x = event.clientX; was.y = event.clientY;
+  });
+  ['pointerup', 'pointercancel'].forEach((type) => addEventListener(type, (event) => fingers.delete((event as PointerEvent).pointerId)));
+  addEventListener('wheel', (event) => { if (!photo.on) return; event.preventDefault(); photo.zoom = clamp(photo.zoom * Math.exp(event.deltaY * 0.001), 0.3, 2.4); }, { passive: false });
+  addEventListener('touchmove', (event) => { if (photo.on || game.phase !== 'off') event.preventDefault(); }, { passive: false });
+  one('photo-shoot')?.addEventListener('click', () => dispatchEvent(new CustomEvent('journey:snap', { detail: (picture: HTMLCanvasElement) => {
+    // The picture, with a strip along the bottom saying where it was taken.
+    const w = picture.width; const h = picture.height; const strip = Math.round(Math.max(44, h * 0.062)); const sheet = document.createElement('canvas'); sheet.width = w; sheet.height = h + strip; const c = sheet.getContext('2d')!;
+    c.drawImage(picture, 0, 0); c.fillStyle = '#0e1426'; c.fillRect(0, h, w, strip); c.textBaseline = 'middle'; c.fillStyle = '#f3eee4'; c.font = `800 ${Math.round(strip * 0.52)}px ${getComputedStyle(page).getPropertyValue('--display')}`; c.fillText(`Driveway to the Moon, ${stops[scroll.stopAt()].name}`, strip * 0.5, h + strip * 0.54);
+    c.textAlign = 'right'; c.fillStyle = '#ffcf85'; c.font = `600 ${Math.round(strip * 0.34)}px ${getComputedStyle(page).getPropertyValue('--sans')}`; c.fillText('ajmalkhidri.com', w - strip * 0.5, h + strip * 0.54);
+    canvas.animate([{ filter: 'brightness(3)' }, { filter: 'brightness(1)' }], { duration: 320, easing: 'ease-out' }); sound.play('tick');
+    sheet.toBlob((blob) => { if (!blob) return; const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `driveway-${stops[scroll.stopAt()].id}.png`; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 4000); log.did('photo'); say('Saved to your downloads.'); }, 'image/png');
+  } })));
 
   // ---------- Close-ups ----------
   const hint = one('closeup'); let holding = false;
@@ -147,7 +226,7 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
     if (busy) return;
     busy = true; setTimeout(() => { busy = false; }, 1500);
     mine = { x: Math.round(explore.position.x * 10) / 10, z: Math.round(explore.position.z * 10) / 10, coat: rover.coat };
-    director.plantFlag(explore.position, rover.coat); keep.set('flag', `${mine.x.toFixed(1)},${mine.z.toFixed(1)},${mine.coat}`); sound.play('cloth');
+    director.plantFlag(explore.position, rover.coat); log.did('flag'); keep.set('flag', `${mine.x.toFixed(1)},${mine.z.toFixed(1)},${mine.coat}`); sound.play('cloth');
     say('Flag planted. It will be here when you come back.');
     void flagWall.plant(mine).then((wall) => { if (!wall) return; hang(wall); say(`Flag number ${wall.total.toLocaleString('en-CA')}. Everyone who lands here will see it.`); });
   };
@@ -219,14 +298,16 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
     (marker.firstElementChild as HTMLElement).style.transform = off ? `rotate(${Math.atan2(-y, x) - Math.PI / 2}rad)` : '';
     marker.lastElementChild!.textContent = `${name} · ${Math.round(at.distanceTo(explore.position))} m`;
   };
-  const lander = new THREE.Vector3(0, 27, 0);
+  const lander = new THREE.Vector3(0, 27, 0); const goal = new THREE.Vector3();
 
   const picker = createPicker(root.querySelector<HTMLElement>('[data-spots]')!, camera, pause);
   const presence = (stop: StopId) => director.activity(stop);
 
   return {
-    update(out: Out, arrived: number) {
-      picker.update(presence, explore.active || arrived > 0.2 || Boolean(document.querySelector('dialog[open]')));
+    update(out: Out, arrived: number, dt: number) {
+      game.update(dt);
+      if (heading) { if (director.activity(heading.stop) > 0.97 && performance.now() - heading.since > 500) { const { id } = heading; heading = null; launch(id); } else if (performance.now() - heading.since > 20000) heading = null; }
+      picker.update(presence, explore.active || director.lander.active || photo.on || arrived > 0.2 || Boolean(document.querySelector('dialog[open]')));
       const [ground, , moon] = director.scenes;
       const air = out.scene === ground ? 1 : 0;
       sound.level('wind', air * 0.05 * (1 - clamp(out.flash)));
@@ -242,7 +323,8 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
       point(home, explore.position.distanceTo(lander) > 38 ? lander : null, 'Lander');
       let nearest: THREE.Vector3 | null = null; let gap = Infinity;
       director.finds.forEach((find) => { const d = find.at.distanceTo(explore.position); if (!rocks.has(find.id) && d < gap) { gap = d; nearest = find.at; } });
-      point(rock, nearest, 'Moon rock');
+      const gate = director.craters.next; if (gate) nearest = goal.set(gate.x, gate.y + 3, gate.z);
+      point(rock, nearest, gate ? 'Next gate' : 'Moon rock');
     }
   };
 }

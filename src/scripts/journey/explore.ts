@@ -61,7 +61,9 @@ export function createExplore(moon: Moon, rover: Rover) {
     speed: 0, height: 0, bestAir: 0, travelled: 0,
     /** How hard the dust is being thrown up this frame: wheels, thrusters and landings. */
     dust: 0,
-    grounded: true
+    grounded: true,
+    /** Held on the start line. */
+    locked: false
   };
 
   return Object.assign(state, {
@@ -79,6 +81,8 @@ export function createExplore(moon: Moon, rover: Rover) {
       eye.copy(at).addScaledVector(forward, -11).setY(at.y + 4.5);
       look.copy(at).setY(at.y + 1.4);
     },
+    /** Set down somewhere else, facing `way`. */
+    put(x: number, z: number, way: number) { at.set(x, moon.surface(x, z), z); heading = way; velocity.set(0, 0, 0); normal.copy(up); grounded = true; keys.clear(); view.yaw = 0; view.pitch = 0.24; eye.set(x - Math.sin(way) * 11, at.y + 4.5, z - Math.cos(way) * 11); look.copy(at).setY(at.y + 1.4); },
     leave() { active = false; keys.clear(); moon.focus(0, 0); },
     key(name: string, pressed: boolean) { if (pressed) keys.add(name); else keys.delete(name); },
     release() { keys.clear(); stick.x = stick.y = 0; },
@@ -88,7 +92,7 @@ export function createExplore(moon: Moon, rover: Rover) {
     hold(on: boolean) { view.held = on; },
 
     step(dt: number, time: number) {
-      const throttle = clamp((down('w', 'arrowup') ? 1 : 0) - (down('s', 'arrowdown') ? 1 : 0) + stick.y, -1, 1);
+      const throttle = clamp((down('w', 'arrowup') ? 1 : 0) - (down('s', 'arrowdown') ? 1 : 0) + stick.y, -1, 1) * (state.locked ? 0 : 1);
       const steer = clamp((down('a', 'arrowleft') ? 1 : 0) - (down('d', 'arrowright') ? 1 : 0) - stick.x, -1, 1);
       const top = down('shift') ? FAST : CRUISE;
 
@@ -170,10 +174,10 @@ export function createExplore(moon: Moon, rover: Rover) {
       if (grounded && state.speed > 0.4) {
         tread += state.speed * dt;
         if (tread > 0.3) { tread %= 0.3; lay(); }
-        state.dust = smoothstep(4, 17, state.speed) * 26;
+        state.dust = smoothstep(4, 17, state.speed) * 7;
       }
       puff *= Math.exp(-dt * 6);
-      state.dust += puff * 80;
+      state.dust += puff * 60;
       rover.update(travelled, time, 1, grounded ? clamp(state.speed / 8) : 0);
 
       moon.finds.forEach((rock) => { if (!rocks.has(rock.id) && rock.at.distanceToSquared(at) < 7.5) { rocks.take(rock.id); sound.play('rock'); } });

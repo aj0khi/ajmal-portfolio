@@ -4,6 +4,7 @@
 // clicked can be reached by keyboard and is easy to hit with a thumb.
 import * as THREE from 'three';
 import type { StopId } from '../../data/journey';
+import { game } from './game';
 
 export interface Hotspot {
   /** What the pointer has to hit; its centre is where the ring sits. */
@@ -13,6 +14,8 @@ export interface Hotspot {
   label: () => string;
   /** No ring until the pointer or the keyboard finds it. */
   quiet?: () => boolean;
+  /** Stays live while this says a game is using it; everything else waits until the game is over. */
+  playable?: () => boolean;
   /** Part of a game: clickable, but never ringed or labelled. */
   bare?: boolean;
   /** Where the ring floats, relative to the target. */
@@ -24,6 +27,8 @@ export interface Hotspot {
 }
 
 export const hotspots: Hotspot[] = [];
+/** Where the pointer aims into the scene, pressed or not, for games that follow it. `stamp` counts its moves. */
+export const cursor = { ray: new THREE.Ray(), stamp: 0, down: false };
 const ghost = new THREE.MeshBasicMaterial();
 /** An invisible box for the pointer to hit. (Raycasts ignore visibility; the renderer doesn't.) */
 export function hitbox(w: number, h: number, d: number, x = 0, y = 0, z = 0) {
@@ -63,6 +68,7 @@ export function createPicker(holder: HTMLElement, camera: THREE.PerspectiveCamer
   const aim = (event: { clientX: number; clientY: number }) => {
     mouse.set((event.clientX / innerWidth) * 2 - 1, -((event.clientY / innerHeight) * 2 - 1));
     raycaster.setFromCamera(mouse, camera);
+    cursor.ray.copy(raycaster.ray); cursor.stamp += 1;
   };
   let struck: THREE.Vector3 | null = null;
   const under = () => {
@@ -86,6 +92,7 @@ export function createPicker(holder: HTMLElement, camera: THREE.PerspectiveCamer
   addEventListener('pointermove', (event) => {
     if (Math.hypot(event.clientX - downAt.x, event.clientY - downAt.y) > 6) moved = true;
     if (dragging) { aim(event); dragging.spot.drag!.move(raycaster.ray); return; }
+    if (game.phase !== 'off') aim(event);
     inside = event.pointerType === 'mouse' && !(event.target as Element).closest?.(interface_);
     if (inside) mouse.set((event.clientX / innerWidth) * 2 - 1, -((event.clientY / innerHeight) * 2 - 1));
   }, { passive: true });
@@ -126,13 +133,13 @@ export function createPicker(holder: HTMLElement, camera: THREE.PerspectiveCamer
       camera.updateMatrixWorld();
       spots.forEach((entry) => {
         const { spot, button } = entry;
-        const live = !off && (spot.stop === 'any' || presence(spot.stop) > 0.6) && (spot.ready?.() ?? true) && spot.target.parent !== null;
+        const live = !off && (game.phase === 'off' || Boolean(spot.bare) || Boolean(spot.playable?.())) && (spot.stop === 'any' || presence(spot.stop) > 0.6) && (spot.ready?.() ?? true) && spot.target.parent !== null;
         if (live) {
           spot.target.getWorldPosition(at);
           at.y += spot.lift ?? 0;
           at.project(camera);
         }
-        const show = live && at.z < 1 && Math.abs(at.x) < 0.98 && Math.abs(at.y) < 0.96;
+        const show = live && game.phase === 'off' && at.z < 1 && Math.abs(at.x) < 0.98 && Math.abs(at.y) < 0.96;
         entry.live = live;
         if (button.hidden === show) button.hidden = !show;
         if (!show) return;

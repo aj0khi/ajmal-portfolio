@@ -1,6 +1,8 @@
 ---
 // The homepage: the scroll journey (docs/09-JOURNEY-PLAN.md).
 // Every card's words come from the project records and profile data, not from this file.
+import { games } from '../data/games';
+import { finds } from '../scripts/journey/log';
 import { getCollection } from 'astro:content';
 import JourneyLayout from '../layouts/JourneyLayout.astro';
 import StaleStateLab from '../components/StaleStateLab.astro';
@@ -104,6 +106,7 @@ const DEG = (180 / Math.PI).toFixed(4);
     <a class="j-mark" href="/" aria-label="AK, Ajmal Khidri: back to the driveway">AK</a>
     <nav class="j-bar-links" aria-label="Site">
       <button type="button" class="j-sound" data-sound aria-pressed="false" hidden><i aria-hidden="true"><b></b><b></b><b></b></i><span>Sound off</span></button>
+      <button type="button" class="j-open" data-extras-open aria-expanded="false" aria-controls="extras" hidden>Play <b data-star-total>0/36</b></button>
       <a href="#arrival">Skip the drive</a>
       <a href={contact.resume} download>Resume</a>
     </nav>
@@ -164,6 +167,9 @@ const DEG = (180 / Math.PI).toFixed(4);
           {card.part ? <p class="j-part" style="--i:3"><strong>My part.</strong> {card.part}</p> : null}
           {card.facts ? (
             <ul class="j-facts" style="--i:3">{card.facts.map((fact) => <li><strong>{fact.name}</strong><span>{fact.detail}</span></li>)}</ul>
+          ) : null}
+          {games.some((game) => game.stop === id) ? (
+            <div class="j-plays" style="--i:3">{games.filter((game) => game.stop === id).map((game) => <button type="button" class="j-play" data-play={game.id}><svg viewBox="0 0 12 14" width="12" height="14" aria-hidden="true"><path d="M1 1v12l10-6z" fill="currentColor" /></svg>{game.action}<span class="j-stars" data-stars={game.id} aria-hidden="true"></span></button>)}</div>
           ) : null}
           {id === 'thread' ? (
             <div class="j-controls" style="--i:4">
@@ -278,12 +284,46 @@ const DEG = (180 / Math.PI).toFixed(4);
 
     <div class="j-closeup" data-closeup inert><p></p><button type="button" class="j-chip">Done</button></div>
 
+    <!-- Every game's screen: readings, countdown, thumb buttons and the result (gamehud.ts). -->
+    <div class="g-hud" data-game data-phase="off" inert>
+      <div class="g-top"><p class="g-title" data-g-title></p><p class="g-read" data-g-left></p><p class="g-read" data-g-right></p><button type="button" class="g-quit" data-g-quit aria-label="Leave the game">Quit</button></div>
+      <p class="g-rule" data-g-rule></p>
+      <p class="g-beat" data-g-beat aria-hidden="true"></p>
+      <div class="g-pads" data-g-pads></div>
+      <div class="g-card" data-g-card role="group" hidden>
+        <p class="g-stars" aria-hidden="true">{[0, 1, 2].map(() => <svg data-g-star viewBox="0 0 24 24" width="52" height="52"><path d="M12 1.8 15.100 8.400 22.300 9.300 17 14.300 18.400 21.500 12 18 5.600 21.500 7 14.300 1.700 9.300 8.900 8.400z" /></svg>)}</p>
+        <p class="g-score" data-g-score></p>
+        <p class="g-best" data-g-best></p>
+        <p class="g-line" data-g-line role="status"></p>
+        <div class="g-actions"><button type="button" class="j-btn" data-g-again>Play again</button><button type="button" class="j-chip" data-g-done>Done</button></div>
+      </div>
+    </div>
+
+    <!-- What there is to do: every game with its stars, the sky, the camera, and the finds. -->
+    <aside class="ex" id="extras" data-extras aria-label="Things to do" inert>
+      <div class="ex-head"><h2>Things to do</h2><button type="button" class="j-chip" data-extras-close>Close</button></div>
+      <h3>Sky</h3>
+      <div class="ex-row" role="group" aria-label="Sky">{[['auto', 'As the road goes'], ['noon', 'Noon'], ['sunset', 'Sunset'], ['night', 'Night']].map(([mood, label]) => <button type="button" class="j-chip" data-sky={mood} aria-pressed={mood === 'auto' ? 'true' : 'false'}>{label}</button>)}</div>
+      <div class="ex-row"><button type="button" class="j-chip" data-photo-open>Take a photo</button></div>
+      <h3>Games <span data-star-total>0/36</span></h3>
+      <ul class="ex-games">{games.map((game) => <li><button type="button" data-goto-game={game.id}><strong>{game.title}</strong><span>{game.from}</span><i class="j-stars" data-stars={game.id}></i></button></li>)}</ul>
+      <h3>Finds</h3>
+      <ul class="ex-finds">{Object.entries(finds).map(([id, label]) => <li data-find={id}>{label}</li>)}<li data-find="rocks">Find ten moon rocks <span data-find-rocks></span></li></ul>
+    </aside>
+
+    <!-- Photo mode: drag to frame it, then keep the picture. -->
+    <div class="ph" data-photo inert>
+      <i class="ph-frame" aria-hidden="true"></i>
+      <div class="ph-bar"><p>Drag to look round, scroll or pinch to move in.</p><button type="button" class="ph-shutter" data-photo-shoot aria-label="Take the photo"></button><button type="button" class="j-chip" data-photo-close>Done</button></div>
+    </div>
+
     <!-- Free roam on the Moon (explore.ts). -->
     <div class="x-hud" data-explore-hud inert>
       <div class="x-top">
         <p class="x-title">Free roam, lunar south pole</p>
         <p class="x-wall" data-x-wall hidden></p>
         <button type="button" class="j-chip" data-x-leave>Back to the tour</button>
+        <button type="button" class="j-chip" data-play="craters">Crater run</button>
         <button type="button" class="j-chip x-flag" data-x-flag>Plant a flag</button>
       </div>
       <p class="x-marker x-marker-home" data-x-home hidden><i></i><span></span></p>

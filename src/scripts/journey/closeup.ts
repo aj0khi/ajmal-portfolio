@@ -9,6 +9,8 @@ export interface Shot {
   eye: THREE.Vector3;
   look: THREE.Vector3;
   fov: number;
+  /** Metres across that have to be in the picture; on a narrow screen the camera backs off to fit them. */
+  wide?: number;
   /** Text for the hint under the scene. */
   hint: string;
   /** Takes the keyboard while it's open; return true for keys it used. */

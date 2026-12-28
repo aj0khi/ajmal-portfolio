@@ -62,6 +62,9 @@ const lattice = (() => {
   return texture;
 })();
 export const noiseMap = { value: lattice };
+// Cloud shadows drifting over the land: x and y are how far they've blown (metres), z how deep.
+export const cloudShade = { value: new THREE.Vector3() };
+export const cloudShadeGlsl = 'uniform vec3 uCloudShade; float underCloud(vec2 at) { vec2 p = (at + uCloudShade.xy) * 0.014; return 1.0 - uCloudShade.z * smoothstep(0.46, 0.64, textureLod(noiseMap, (p + 0.5) / 256.0, 0.0).r * 0.62 + textureLod(noiseMap, (p * 2.7 + 9.5) / 256.0, 0.0).r * 0.38); }';
 export const noiseGlsl = /* glsl */ `
   uniform sampler2D noiseMap;
   float hash21(vec2 p) { return texelFetch(noiseMap, ivec2(mod(p, 256.0)), 0).r; }

@@ -57,6 +57,7 @@ button { font: inherit; color: inherit; }
 /* ---------- Top bar ---------- */
 .j-bar { position: fixed; inset: 0 0 auto; z-index: 30; display: flex; align-items: center; justify-content: space-between; padding: 1rem var(--gutter); pointer-events: none; }
 .j-bar a { pointer-events: auto; }
+.j-mark { flex: none; }
 .j-mark { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; color: var(--on-signal); background: var(--signal); border-radius: 50%; font: 800 1.05rem/1 var(--display); letter-spacing: 0.02em; text-decoration: none; transition: transform 150ms var(--ease-out); }
 .j-mark:active { transform: scale(0.96); }
 .j-bar-links { display: flex; gap: 1.75rem; }
