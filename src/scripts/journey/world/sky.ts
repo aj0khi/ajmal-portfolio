@@ -89,18 +89,20 @@ export function createSky(scene: THREE.Scene) {
           if (uPuffs > 0.01 && h > 0.015) {
             vec2 roof = dir.xz / (h + 0.16) * 0.82 + vec2(uTime * 0.0042, uTime * 0.0016);
             vec2 warp = (vec2(vnoise(roof * 2.3 + 4.0), vnoise(roof * 2.3 + 17.0)) - 0.5) * 0.22;
-            float heap = fbm2(roof * 1.25 + warp); float fine = fbm3(roof * 6.0 + warp * 4.0);
-            float n = heap * 0.8 + fine * 0.2;
-            float cover = mix(0.66, 0.49, uPuffs);
+            // The big shape first: most of the sky is clear, and stops here.
+            float heap = fbm3(roof * 1.25 + warp); float cover = mix(0.66, 0.49, uPuffs);
+            if (heap > cover - 0.11) {
+            float n = heap * 0.8 + (vnoise(roof * 7.0 + warp * 4.0) * 0.6 + vnoise(roof * 15.0 + 3.0) * 0.4) * 0.2;
             float body = smoothstep(cover, cover + 0.09, n) * smoothstep(0.015, 0.09, h) * (1.0 - smoothstep(0.62, 0.95, h) * 0.6);
             if (body > 0.003) {
               vec2 way = normalize(uSunDir.xz + vec2(1e-4)) * 0.11;
-              float block = max(0.0, fbm2((roof + way) * 1.25 + warp) - heap) * 5.0 + smoothstep(cover + 0.02, cover + 0.3, n) * 0.55;
+              float block = max(0.0, fbm3((roof + way) * 1.25 + warp) - heap) * 5.0 + smoothstep(cover + 0.02, cover + 0.3, n) * 0.55;
               float lit = exp(-block * 1.5);
               vec3 bright = min(uSunColor, vec3(1.0)) * 1.02 + 0.08; vec3 belly = mix(uHorizon, uTop, 0.42) * 0.82 + 0.1;
               vec3 puff = mix(belly, bright, lit) + uSunColor * pow(sun, 14.0) * 0.4 * (1.0 - body); // silver lining
               color = mix(color, mix(puff, uHorizon, 1.0 - smoothstep(0.02, 0.24, h)), body * (0.94 - 0.25 * step(uPuffs, 0.2)));
               sun *= 1.0 - body * 0.85;
+            }
             }
           }
           color += uSunColor * (pow(sun, 6.0) * 0.28 + pow(sun, 900.0) * 2.0) * (1.0 - lid * uArchStrength * 0.8);

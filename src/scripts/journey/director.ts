@@ -129,7 +129,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     result.fov = 42;
     result.look = 'earth';
     result.tilt = 1;
-    rover.object.visible = true;
+    rover.object.visible = rocket.object.visible = true;
     rover.object.scale.setScalar(1);
 
     if (lander.active) {
@@ -177,6 +177,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       place(rocket.object, earth.scene);
       rocket.object.position.copy(earth.pad);
       rocket.object.rotation.set(0, padYaw, 0);
+      rocket.object.visible = camPos.distanceTo(earth.pad) < 330; // beyond that it's lost in the haze
     } else if (onMoon) {
       // ---------- A drive on the Moon, from the landing site to the end of the paving ----------
       const m = lerp(metres(from, moon.road), metres(to, moon.road), f);

@@ -63,6 +63,8 @@ function box(w: number, h: number, d: number, paint: THREE.Material | THREE.Colo
 /** A camera position or target given in a group’s own space. */
 const inside = (group: THREE.Object3D, x: number, y: number, z: number) => { group.updateWorldMatrix(true, false); return group.localToWorld(new THREE.Vector3(x, y, z)); };
 
+/** Every group stood at a stop. Past the fog they can't be seen, so earth.ts doesn't draw them. */
+export const placed: THREE.Group[] = [];
 // A group standing beside the road at a stop, turned so its front (+z) faces the road.
 function site(metres: number, side: number, along = 0) {
   const group = new THREE.Group();
@@ -70,6 +72,7 @@ function site(metres: number, side: number, along = 0) {
   group.position.copy(at);
   const facing = earthRoad.beside(metres, 0, along);
   group.lookAt(facing.x, 0, facing.z);
+  placed.push(group);
   return { group, at };
 }
 

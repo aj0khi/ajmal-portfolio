@@ -15,7 +15,7 @@ import { createAir, createCloudSea } from './air';
 import { createGlowLight, Glow } from './glow';
 import { launchPad } from './pad';
 import { boulderGeometry, plantHoodoos, rockMaterial } from './rock';
-import { buildSites } from './sites';
+import { buildSites, placed } from './sites';
 import { createSky } from './sky';
 
 const BOARD = { centre: new THREE.Vector3(0, 0, -340), width: 720, depth: 920 };
@@ -407,7 +407,7 @@ export function createEarth(still: boolean) {
   // Wildflowers in drifts: one colour leads each drift, the way they seed themselves.
   {
     const kinds = ['#f4f1ea', '#f7c62f', '#8f6bdc', '#e8507a', '#4f86e8', '#ff8a3c'].map((c) => new THREE.Color(c)); const blooms: Bloom[] = [];
-    for (let attempt = 0; attempt < 26000 && blooms.length < 6500; attempt += 1) {
+    for (let attempt = 0; attempt < 26000 && blooms.length < 5000; attempt += 1) {
       const m = random() * 520; const side = random() < 0.5 ? -1 : 1; const p = road.beside(m, side * (4.2 + random() ** 1.4 * 17));
       const drift = fbm(p.x * 0.075 + 13, p.z * 0.075 + 5, 3); if (drift < 0.49 && random() < 0.94) continue;
       const near = road.nearest(p.x, p.z);
@@ -447,7 +447,7 @@ export function createEarth(still: boolean) {
       // snow that holds in the hollows and slides off the ribs.
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <map_fragment>', `
-          float gully = fbm2(vec2((vCrag.x + vCrag.z) * 0.085, vCrag.y * 0.022) + 3.0); float beds = vnoise(vec2(vCrag.y * 0.2 + fbm3(vCrag.xz * 0.02) * 7.0, vCrag.z * 0.012)); float grain = fbm2(vCrag.xz * 0.19 + vCrag.y * 0.11);
+          float gully = fbm3(vec2((vCrag.x + vCrag.z) * 0.085, vCrag.y * 0.022) + 3.0); float beds = vnoise(vec2(vCrag.y * 0.2 + fbm3(vCrag.xz * 0.02) * 7.0, vCrag.z * 0.012)); float grain = fbm3(vCrag.xz * 0.19 + vCrag.y * 0.11);
           float crag = gully * 0.6 + beds * 0.16 + grain * 0.34;
           float snowy = smoothstep(0.45, 0.8, diffuseColor.b * vColor.b);
           vec3 undoTint = 1.0 / max(vColor.rgb, vec3(0.05));
@@ -476,6 +476,7 @@ export function createEarth(still: boolean) {
 
   const sky = createSky(scene);
   const glowLight = createGlowLight(scene);
+  const distant = placed.map((group) => ({ group, radius: new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere()).radius + 12 }));
   const cloudSea = createCloudSea(scene, pad);
   const air = createAir(scene, land.heightAt, still); let seconds = 0;
   // Each stop's live parts run while the rover is near, and once more as it leaves so they can
@@ -506,6 +507,7 @@ export function createEarth(still: boolean) {
       const time_ = seconds;
       sky.update(time, altitude, eye, focus);
       const lamps = sky.state.lamps;
+      { const reach = (scene.fog as THREE.Fog).far; distant.forEach(({ group, radius }) => { group.visible = Math.hypot(group.position.x - eye.x, group.position.z - eye.z) - radius < reach; }); }
       lampHead.emissiveIntensity = 0.2 + lamps * 2.4;
       glowMaterial.opacity = lamps * 0.55;
       poolMaterial.opacity = lamps * 0.05;
