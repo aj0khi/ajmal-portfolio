@@ -321,7 +321,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     // The cleaner works in rows across the driveway. Until the visitor takes over it runs as a
     // demo; after that it only cleans while they hold the button.
     let progress = 0; let spraying = false; let touched = false;
-    const washed = new Set<number>(); let shone = false; let steering = false;
+    const washed = new Set<number>(); let shone = false; let steering = false; let painted = -1;
     const ROWS = 7;
     const placeCleaner = () => {
       const row = Math.min(ROWS - 1, Math.floor(progress * ROWS));
@@ -368,7 +368,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
         progress = Math.min(1, progress + dt * 0.08);
         const at = placeCleaner();
         wash(at.x, at.y);
-        compose();
+        // Repainting and re-uploading the picture is the dear part; fifteen times a second is plenty.
+        if (time - painted > 0.066 || progress >= 1) { painted = time; compose(); }
       }
     };
     // The rig: a tandem-frame utility trailer with a water tank, an engine-driven washer, a hose
