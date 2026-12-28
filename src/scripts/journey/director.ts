@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { FLIGHT, ending, flight, follow, odometer, stops, type Framing, type StopId } from '../../data/journey';
 import { createRocket, createSmoke } from './actors/rocket';
 import { createRover } from './actors/rover';
+import { createExplore } from './explore';
 import { createEarth } from './world/earth';
 import type { Road, RoadFrame } from './world/route';
 import { createMoon, createSpace } from './world/space';
@@ -36,6 +37,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   const dust = createSmoke(400, 0x8c877f, 0xb5ab9c, 0.35);
   earth.scene.add(smoke.object);
   moon.scene.add(dust.object);
+  const explore = createExplore(moon, rover);
 
   const metres = (stop: (typeof stops)[number], road: Road) => (stop.at < 0 ? road.length + stop.at : stop.at);
   const parked = earth.road.frameAt(earth.road.u(metres(stops[LAUNCH], earth.road)));
@@ -85,7 +87,8 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   const shake = (time: number, amount: number) => a.set(Math.sin(time * 47.3) + Math.sin(time * 23.1), Math.sin(time * 39.7) + Math.sin(time * 17.9), Math.sin(time * 31.3)).multiplyScalar(amount * motion);
   // `look` and `tilt` steer the high tier's post-processing: which scene's bloom to use, and
   // how strongly the model-landscape blur applies (full on Earth, none in space).
-  const result = { scene: earth.scene, fov: 42, flash: 0, km: 0, look: 'earth' as Look, tilt: 1 };
+  const result = { scene: earth.scene, fov: 42, flash: 0, km: 0, look: 'earth' as Look, tilt: 1, thrust: 0, speed: 0 };
+  const roverWas = new THREE.Vector3(); // last frame's rover, for its speed (the motor's pitch)
   const groundKm = (m: number) => m * odometer.perMetre;
   const padKm = groundKm(metres(stops[LAUNCH], earth.road));
 
@@ -116,7 +119,23 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     rover.object.visible = true;
     rover.object.scale.setScalar(1);
 
-    if (onEarth) {
+    if (explore.active) {
+      // ---------- Free roam: the visitor has the wheel (explore.ts) ----------
+      explore.step(dt, time);
+      camPos.copy(explore.eye); camLook.copy(explore.look);
+      place(rocket.object, moon.scene);
+      rocket.object.position.set(0, 0, 0);
+      rocket.object.rotation.set(0, moonYaw, 0);
+      result.fov = explore.fov;
+      result.scene = moon.scene;
+      result.look = 'moon';
+      result.tilt = 0;
+      result.km = odometer.moon;
+      nozzle.copy(explore.position).setY(explore.position.y + 0.3);
+      dust.update(dt, explore.dust, nozzle, explore.position.y - explore.height, 5);
+      dusted = true;
+      moon.update(time);
+    } else if (onEarth) {
       // ---------- A drive on Earth ----------
       const m = lerp(metres(from, earth.road), metres(to, earth.road), f);
       const here = earth.road.frameAt(earth.road.u(m), roadFrame);
@@ -295,6 +314,10 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     }
     camera.position.copy(camPos);
     camera.lookAt(camLook);
+    result.thrust = thrust;
+    const moved = rover.object.visible ? roverWas.distanceTo(rover.object.position) / Math.max(dt, 0.001) : 0;
+    roverWas.copy(rover.object.position);
+    result.speed += ((moved < 60 ? moved : 0) - result.speed) * (1 - Math.exp(-dt * 6));
     return result;
   };
 
@@ -304,5 +327,5 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     else earth.control(id, key, value);
   };
 
-  return { frame, control, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
+  return { frame, control, explore, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
 }

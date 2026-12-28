@@ -13,6 +13,8 @@ import MotorBusKiosk from '../components/site/MotorBusKiosk.astro';
 import SignatureKiosk from '../components/site/SignatureKiosk.astro';
 import { stops, trackHeight, type StopId } from '../data/journey';
 import { contact, roadmap, societies } from '../data/profile';
+import { banners } from '../scripts/journey/world/banner-list';
+import { paints } from '../scripts/journey/paints';
 import { armJoints } from '../data/arm';
 import { paper, portrait, profilePage, profiles, site } from '../data/identity';
 
@@ -83,6 +85,14 @@ const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
   southpoint: fromProject('southpoint', 'Lunar south pole', 'Landed at the south pole')
 };
 
+// The story behind each street banner, in the banners' order. Words come from the records.
+const businesses: Record<string, string> = { 'Chinook Clean': 'chinook-clean', 'HVAC Express': 'hvac-express' };
+const teams = banners.map((banner) => {
+  const society = societies.find(({ title }) => title.replace(' 2026', '') === banner.name);
+  const work = businesses[banner.name] ? project(businesses[banner.name]) : undefined;
+  return { name: banner.name, colour: banner.colour, logo: banner.logo, role: society?.role ?? work?.role ?? '', when: society?.when ?? '', text: society?.detail ?? work?.summary ?? '', more: work?.contribution ?? '' };
+});
+
 const DEG = (180 / Math.PI).toFixed(4);
 ---
 
@@ -93,6 +103,7 @@ const DEG = (180 / Math.PI).toFixed(4);
   <header class="j-bar">
     <a class="j-mark" href="/" aria-label="AK, Ajmal Khidri: back to the driveway">AK</a>
     <nav class="j-bar-links" aria-label="Site">
+      <button type="button" class="j-sound" data-sound aria-pressed="false" hidden><i aria-hidden="true"><b></b><b></b><b></b></i><span>Sound off</span></button>
       <a href="#arrival">Skip the drive</a>
       <a href={contact.resume} download>Resume</a>
     </nav>
@@ -215,13 +226,19 @@ const DEG = (180 / Math.PI).toFixed(4);
             </div>
           ) : null}
           {id === 'garage' ? (
-            <div class="j-controls" style="--i:4"><button type="button" class="j-chip" data-kiosk="kiosk-motor-bus">Plan the arm bus</button></div>
+            <div class="j-controls" style="--i:4">
+              <div class="j-paints" role="group" aria-label="Repaint the rover">
+                {Object.entries(paints).map(([key, paint]) => <button type="button" class="j-paint" data-paint={key} aria-pressed="false" aria-label={paint.name} title={paint.name} style={`--swatch:${paint.swatch}`}></button>)}
+              </div>
+              <p class="j-note" data-paint-note>Repaint the rover. It keeps the coat all the way to the Moon.</p>
+              <button type="button" class="j-chip" data-kiosk="kiosk-motor-bus">Plan the arm bus</button></div>
           ) : null}
           {id === 'mars' ? (
             <div class="j-controls" style="--i:4"><button type="button" class="j-chip" data-kiosk="kiosk-rover-sim">Drop an obstacle</button></div>
           ) : null}
           {id === 'southpoint' ? (
             <div class="j-controls" style="--i:4">
+              <div class="j-control-row"><button type="button" class="j-hold" data-explore>Drive it yourself</button></div>
               <label class="j-slider"><span>Move the sun <b data-readout data-unit="°" data-scale={DEG}></b></span><input type="range" min="0" max="6.283" step="0.01" value="0.36" data-control="sun" /></label>
               <p class="j-note">At the south pole the sun stays on the horizon, so crater rims throw long shadows. That trade-off is what SouthPoint maps.</p>
             </div>
@@ -238,6 +255,7 @@ const DEG = (180 / Math.PI).toFixed(4);
         <p class="j-lede" style="--i:2">The road past here isn't built yet. I'm looking for software and robotics internships; the fastest way to reach me is email.</p>
         <div class="j-actions" style="--i:3">
           <a class="j-btn" href={`mailto:${contact.email}`} data-control="transmit">Email me</a>
+          <button type="button" class="j-chip" data-explore>Drive the Moon</button>
           <a class="j-link" href={contact.resume} download>Download my resume</a>
         </div>
         <ul class="j-elsewhere" style="--i:4">
@@ -247,7 +265,31 @@ const DEG = (180 / Math.PI).toFixed(4);
       </section>
     </div>
 
+    <!-- Rings over the clickable things in the scene (play.ts fills this in). -->
+    <div class="j-spots" data-spots></div>
+    <p class="j-toast" data-toast role="status"></p>
+
+    <!-- Free roam on the Moon (explore.ts). -->
+    <div class="x-hud" data-explore-hud inert>
+      <div class="x-top">
+        <p class="x-title">Free roam, lunar south pole</p>
+        <button type="button" class="j-chip" data-x-leave>Back to the tour</button>
+      </div>
+      <p class="x-marker x-marker-home" data-x-home hidden><i></i><span></span></p>
+      <p class="x-marker x-marker-rock" data-x-rock hidden><i></i><span></span></p>
+      <dl class="x-gauges">
+        <div><dt>km/h</dt><dd data-x-speed>0</dd></div>
+        <div><dt>m up</dt><dd data-x-height>0.0</dd></div>
+        <div><dt>s best jump</dt><dd data-x-air>0.0</dd></div>
+      </dl>
+      <p class="x-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive <kbd>Space</kbd> hop, twice for a boost <kbd>Shift</kbd> faster <kbd>H</kbd> horn, drag to look</p>
+      <p class="x-credit">Lunar gravity, 1.62 m/s². After the explore mode our team built for SouthPoint.</p>
+      <div class="x-stick" data-x-stick><i></i></div>
+      <button type="button" class="x-hop" data-x-hop>Hop</button>
+    </div>
+
     <nav class="trip" aria-label="Journey stops">
+      <p class="trip-rocks" data-rocks hidden></p>
       <p class="trip-odo" aria-hidden="true"><span class="trip-km" data-km>0.0</span><span class="trip-unit">km</span></p>
       <p class="trip-name" data-stop-name aria-hidden="true">{stops[0].name}</p>
       <ol class="trip-stops">
@@ -277,6 +319,20 @@ const DEG = (180 / Math.PI).toFixed(4);
     </ul>
   </section>
 
+  {teams.map((team, i) => (
+    <dialog class="kiosk team" id={`team-${i}`} aria-label={team.name} data-lenis-prevent>
+      <button type="button" class="kiosk-close" data-kiosk-close>Close</button>
+      <div class="team-card" style={`--team:${team.colour}`}>
+        <div class="team-flag">{team.logo ? <img src={team.logo} alt="" loading="lazy" /> : <span>{team.name}</span>}</div>
+        <div class="team-story">
+          <p class="team-when">{[team.role, team.when].filter(Boolean).join(', ')}</p>
+          <h2>{team.name}</h2>
+          <p>{team.text}</p>
+          {team.more ? <p>{team.more}</p> : null}
+        </div>
+      </div>
+    </dialog>
+  ))}
   <dialog class="kiosk" id="kiosk-hvac" aria-label="Comfort, calculated" data-lenis-prevent><button type="button" class="kiosk-close" data-kiosk-close>Close</button><div class="instrument-wrap"><HvacSimulator /></div></dialog>
   <dialog class="kiosk" id="kiosk-stale-lab" aria-label="When fresh data goes stale" data-lenis-prevent><button type="button" class="kiosk-close" data-kiosk-close>Close</button><div class="instrument-wrap"><StaleStateLab /></div></dialog>
   <dialog class="kiosk" id="kiosk-hash-chain" aria-label="Change one record" data-lenis-prevent><button type="button" class="kiosk-close" data-kiosk-close>Close</button><div class="instrument-wrap"><BlackBoxDemo /></div></dialog>

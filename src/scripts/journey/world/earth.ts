@@ -421,6 +421,7 @@ export function createEarth(still: boolean) {
   // Each stop's live parts run while the rover is near, and once more as it leaves so they can
   // settle (the driveway regrimes, motors spin down).
   const wasActive = new Map<StopId, number>();
+  scene.children.forEach((child) => { if (child.name === 'moon-rock') child.position.y = land.heightAt(child.position.x, child.position.z) + child.userData.settle; });
   return {
     scene,
     interact(time: number, dt: number, activity: (id: StopId) => number) {

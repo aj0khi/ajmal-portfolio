@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { wireControls, wireKiosks } from './controls';
 import { createDirector } from './director';
+import { wireExtras } from './extras';
 import type { Loader } from './loader';
 import { createPost } from './post';
 import { frameWatch, guessTier, tierNames, tiers, type Tier } from './quality';
@@ -65,6 +66,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   const ui = createUi(root, scroll);
   wireControls(root, director.control);
   wireKiosks(document, scroll.pause);
+  const extras = wireExtras(root, director, camera, canvas, scroll.pause);
   // The cursor, for the rover's mast at the first stop. Only a hovering pointer counts.
   let pointer: { x: number; y: number } | null = null;
   const hover = matchMedia('(hover: hover) and (pointer: fine)');
@@ -176,8 +178,9 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     // Parallax: the camera drifts a little with the cursor and turns back toward what it was
     // looking at, so near things slide against far ones and the model reads as solid. Eased,
     // hover-only, and off with reduced motion.
-    const aimX = pointer && !cuts ? pointer.x : 0;
-    const aimY = pointer && !cuts ? pointer.y : 0;
+    const roaming = director.explore.active;
+    const aimX = pointer && !cuts && !roaming ? pointer.x : 0;
+    const aimY = pointer && !cuts && !roaming ? pointer.y : 0;
     const follow = 1 - Math.exp(-dt * 2.5);
     sway.x += (aimX - sway.x) * follow;
     sway.y += (aimY - sway.y) * follow;
@@ -193,12 +196,13 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     // right on wide screens (card on the left), up on tall ones (card along the bottom), by
     // enough to centre the scene in the space the card leaves. Same breakpoint as the CSS.
     const ease = 1 - Math.exp(-dt * 6);
-    shift += (card.presence - shift) * ease;
+    shift += ((roaming ? 0 : card.presence) - shift) * ease;
     if (card.height > 0) cardHeight += (card.height - cardHeight) * ease;
     camera.fov = out.fov;
     if (!stacked.matches) camera.setViewOffset(width, height, -0.17 * width * shift, 0, width, height);
     else camera.setViewOffset(width, height, 0, Math.min(0.32 * height, 0.5 * cardHeight) * shift, width, height);
     camera.updateProjectionMatrix();
+    extras.update(out, arrived);
     // Smoke particles are sized in world units: pixels per unit at distance 1.
     // gl_PointSize is in drawing-buffer pixels, so include the pixel ratio.
     const pixelsPerUnit = (height * renderer.getPixelRatio()) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));

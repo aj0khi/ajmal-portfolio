@@ -1,0 +1,92 @@
+/* The playable parts of the journey: rings over clickable things, the sound switch, the paint
+   shop, team stories, and the free-roam screen on the Moon. */
+
+/* ---------- Rings ---------- */
+.j-spots, .j-toast, .x-hud { display: none; }
+.gl .journey:not(.is-static) .j-spots { display: block; position: fixed; inset: 0; z-index: 9; overflow: hidden; pointer-events: none; }
+.j-spot { position: absolute; top: 0; left: 0; width: 2.75rem; height: 2.75rem; margin: -1.375rem 0 0 -1.375rem; padding: 0; background: none; border: 0; cursor: pointer; pointer-events: auto; }
+.j-spot[hidden] { display: none; }
+.j-spot i { position: absolute; inset: 0; margin: auto; width: 0.95rem; height: 0.95rem; border: 2px solid var(--sodium); border-radius: 50%; background: rgba(11, 14, 21, 0.35); box-shadow: 0 0 0 3px rgba(11, 14, 21, 0.28); transition: transform 220ms var(--ease-out), background-color 160ms ease, opacity 200ms ease; }
+.j-spot i::after { content: ''; position: absolute; inset: -2px; border: 1.5px solid var(--sodium); border-radius: 50%; animation: ring 2.4s var(--ease-out) infinite; }
+@keyframes ring { from { transform: scale(1); opacity: 0.8; } 70%, to { transform: scale(2.5); opacity: 0; } }
+.j-spot span { position: absolute; bottom: calc(100% - 0.35rem); left: 50%; padding: 0.4rem 0.65rem; white-space: nowrap; font: 600 0.82rem/1 var(--sans); color: var(--chalk); background: rgba(8, 10, 15, 0.86); border: 1px solid var(--line); border-radius: 2px; opacity: 0; translate: -50% 5px; transition: opacity 140ms ease, translate 200ms var(--ease-out); pointer-events: none; }
+.j-spot.is-quiet { pointer-events: none; }
+.j-spot.is-quiet i { opacity: 0; }
+.j-spot.is-quiet i::after { animation: none; }
+.j-spot:focus-visible i, .j-spot.is-hot i { opacity: 1; transform: scale(1.35); background: var(--sodium); }
+.j-spot:focus-visible span, .j-spot.is-hot span { opacity: 1; translate: -50% 0; }
+@media (hover: hover) and (pointer: fine) { .j-spot:hover i { transform: scale(1.35); background: var(--sodium); } .j-spot:hover span { opacity: 1; translate: -50% 0; } }
+html.is-over { cursor: pointer; }
+html.is-dragging, html.is-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+
+/* ---------- Sound ---------- */
+.j-bar button { pointer-events: auto; }
+.j-bar-links { align-items: center; }
+.j-sound { display: flex; align-items: center; gap: 0.55rem; padding: 0; font: 500 0.92rem/1 var(--sans); color: var(--chalk); background: none; border: 0; cursor: pointer; text-shadow: 0 1px 12px rgba(0, 0, 0, 0.6); }
+.j-sound[hidden] { display: none; }
+.j-sound i { display: flex; align-items: flex-end; gap: 2px; height: 0.85rem; }
+.j-sound b { width: 3px; height: 25%; background: currentColor; }
+.j-sound[aria-pressed='true'] { color: var(--sodium); }
+.j-sound[aria-pressed='true'] b { height: 100%; transform-origin: 50% 100%; animation: level 0.9s ease-in-out infinite alternate; }
+.j-sound b:nth-child(2) { animation-delay: -0.35s !important; }
+.j-sound b:nth-child(3) { animation-delay: -0.6s !important; }
+@keyframes level { from { transform: scaleY(0.25); } }
+
+/* ---------- Paint shop ---------- */
+.j-paints { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.j-paint { position: relative; width: 2.6rem; height: 2.6rem; padding: 0; background: var(--swatch); border: 2px solid rgba(11, 14, 21, 0.9); border-radius: 50%; box-shadow: 0 0 0 1px var(--line); cursor: pointer; transition: transform 160ms var(--ease-out), box-shadow 160ms ease; }
+.j-paint:active { transform: scale(0.92); }
+.j-paint[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--sodium); }
+html:not(.has-gold) .j-paint[data-paint='gold'] { opacity: 0.45; }
+html:not(.has-gold) .j-paint[data-paint='gold']::after { content: ''; position: absolute; inset: 45% -4px auto; height: 2px; background: var(--asphalt); rotate: -45deg; }
+
+/* ---------- Moon rocks ---------- */
+.trip-rocks { font: 500 0.8rem/1 var(--mono); color: var(--sodium); text-shadow: 0 1px 10px rgba(0, 0, 0, 0.7); }
+.gl .journey:not(.is-static) .j-toast { display: block; position: fixed; left: 50%; top: 5.2rem; z-index: 35; max-width: min(34rem, calc(100% - 2.5rem)); padding: 0.75rem 1.1rem; font-weight: 600; font-size: 0.95rem; color: var(--asphalt); background: var(--sodium); border-radius: 2px; opacity: 0; translate: -50% -0.8rem; transition: opacity 220ms ease, translate 320ms var(--ease-out); pointer-events: none; }
+.gl .journey:not(.is-static) .j-toast.is-up { opacity: 1; translate: -50% 0; }
+
+/* ---------- Team stories ---------- */
+.team { width: min(44rem, calc(100% - 2rem)); }
+.team-card { display: grid; grid-template-columns: 13rem 1fr; background: var(--asphalt-2); border: 1px solid var(--line); border-radius: 3px; overflow: hidden; }
+.team-flag { display: grid; place-items: center; min-height: 17rem; padding: 1.5rem; background: var(--team); }
+.team-flag img { width: 100%; max-height: 11rem; object-fit: contain; }
+.team-flag span { font: 800 1.9rem/0.95 var(--display); text-align: center; }
+.team-story { display: grid; align-content: center; gap: 0.8rem; padding: 1.8rem; }
+.team-story h2 { font: 800 clamp(1.8rem, 4vw, 2.5rem)/0.95 var(--display); text-wrap: balance; }
+.team-story p { color: #e4ded1; line-height: 1.55; }
+.team-story .team-when { font-size: 0.9rem; color: var(--sodium); }
+@media (max-width: 620px) { .team-card { grid-template-columns: 1fr; } .team-flag { min-height: 9rem; } .team-flag img { max-height: 6.5rem; } }
+
+/* ---------- Free roam ---------- */
+html.is-exploring { overflow: hidden; overscroll-behavior: none; }
+html.is-exploring :is(.j-cards, .trip, .j-scrim, .j-bar-links a, .arrival) { opacity: 0 !important; visibility: hidden; }
+html.is-exploring .journey { touch-action: none; }
+.gl.is-exploring .journey:not(.is-static) .x-hud { display: block; position: fixed; inset: 0; z-index: 32; pointer-events: none; }
+.x-top { position: absolute; top: 4.6rem; left: var(--gutter); display: grid; justify-items: start; gap: 0.8rem; }
+.x-top button { pointer-events: auto; background: rgba(8, 10, 15, 0.62); }
+.x-title { font: 800 1.7rem/1 var(--display); }
+.x-gauges { position: absolute; right: var(--gutter); bottom: 1.75rem; display: flex; gap: 1.8rem; margin: 0; }
+.x-gauges div { display: grid; justify-items: end; gap: 0.25rem; }
+.x-gauges dt { order: 2; font: 500 0.75rem/1 var(--mono); color: var(--chalk-dim); }
+.x-gauges dd { margin: 0; font: 500 1.9rem/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--sodium); text-shadow: 0 0 14px rgba(242, 165, 65, 0.45); }
+.x-keys { position: absolute; left: var(--gutter); bottom: 3.6rem; font-size: 0.88rem; line-height: 2; color: var(--chalk); text-shadow: 0 1px 8px #000; }
+.x-keys kbd { display: inline-block; min-width: 1.6rem; margin-right: 0.2rem; padding: 0.3rem 0.45rem; font: 500 0.75rem/1 var(--mono); text-align: center; background: rgba(8, 10, 15, 0.7); border: 1px solid var(--line); border-radius: 2px; }
+.x-keys kbd + kbd, .x-keys kbd:first-child { margin-left: 0; }
+.x-credit { position: absolute; left: var(--gutter); bottom: 1.75rem; font-size: 0.8rem; color: var(--chalk-dim); text-shadow: 0 1px 8px #000; }
+.x-marker { position: absolute; top: 0; left: 0; font: 600 0.8rem/1 var(--sans); color: var(--chalk); text-shadow: 0 1px 8px #000; }
+.x-marker[hidden] { display: none; }
+.x-marker i { position: absolute; left: -0.42rem; top: -0.34rem; width: 0; height: 0; border: 0.42rem solid transparent; border-bottom: 0; border-top: 0.68rem solid currentColor; }
+.x-marker span { position: absolute; bottom: 0.8rem; white-space: nowrap; translate: -50% 0; }
+.x-marker-rock { color: var(--sodium); }
+.x-stick, .x-hop { display: none; }
+@media (hover: none), (pointer: coarse) {
+  .x-keys, .x-credit { display: none; }
+  .x-stick { display: grid; place-items: center; position: absolute; left: 1.5rem; bottom: max(1.8rem, env(safe-area-inset-bottom)); width: 8rem; height: 8rem; border: 1px solid var(--line); border-radius: 50%; background: rgba(8, 10, 15, 0.45); pointer-events: auto; touch-action: none; }
+  .x-stick i { width: 3.4rem; height: 3.4rem; border-radius: 50%; background: rgba(243, 238, 228, 0.75); }
+  .x-hop { display: block; position: absolute; right: 1.5rem; bottom: max(2.6rem, env(safe-area-inset-bottom)); width: 6rem; height: 6rem; font: 800 1.4rem/1 var(--display); color: var(--on-signal); background: var(--signal); border: 0; border-radius: 50%; pointer-events: auto; touch-action: none; }
+  .x-hop:active { background: var(--signal-deep); transform: scale(0.95); }
+  .x-gauges { bottom: auto; top: 4.6rem; right: 1.25rem; gap: 1rem; }
+  .x-gauges dd { font-size: 1.2rem; }
+}
+@media (max-width: 899px), (orientation: portrait) { .j-sound span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .j-spot i::after, .j-sound[aria-pressed='true'] b { animation: none; } }

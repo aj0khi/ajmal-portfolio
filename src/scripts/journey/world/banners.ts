@@ -4,6 +4,7 @@
 // logo hasn't loaded.
 import * as THREE from 'three';
 import { display } from '../util';
+import type { BannerSpec } from './banner-list';
 
 type Mark = (c: CanvasRenderingContext2D, x: number, y: number, s: number) => void;
 
@@ -65,26 +66,6 @@ const marks: Record<string, Mark> = {
     c.beginPath(); c.moveTo(x + s * 0.22, y - s * 0.3); c.bezierCurveTo(x + s * 0.45, y - s * 0.02, x + s * 0.4, y + s * 0.28, x + s * 0.22, y + s * 0.28); c.bezierCurveTo(x + s * 0.04, y + s * 0.28, x + s * 0.02, y + s * 0.02, x + s * 0.22, y - s * 0.3); c.fill();
   }
 };
-
-export interface BannerSpec {
-  name: string;
-  colour: string;
-  mark: keyof typeof marks;
-  logo?: string;
-  /** The logo already spells out the name, so the banner gives it the whole face. */
-  logoHasName?: boolean;
-}
-
-export const banners: BannerSpec[] = [
-  { name: 'WayBionic Robotics', colour: '#3b3266', mark: 'arm', logo: '/journey/logos/waybionic.webp' },
-  { name: 'Schulich Space Rover Team', colour: '#8f2f24', mark: 'rover', logo: '/journey/logos/ssrt.webp' },
-  { name: 'UCalgary Cybersecurity Club', colour: '#3a2d4c', mark: 'lock', logo: '/journey/logos/cybersecurity-club.webp' },
-  { name: 'NASA Space Apps Calgary', colour: '#16204a', mark: 'orbit', logo: '/journey/logos/nasa-space-apps.webp', logoHasName: true },
-  { name: 'Hack the Change', colour: '#1f5a5c', mark: 'code', logo: '/journey/logos/hack-the-change.webp' },
-  { name: 'MRUHacks', colour: '#1d1b2e', mark: 'controller', logo: '/journey/logos/mruhacks.webp' },
-  { name: 'Chinook Clean', colour: '#2c5f86', mark: 'drop' },
-  { name: 'HVAC Express', colour: '#1f2328', mark: 'hvac', logo: '/journey/logos/hvac-express.webp', logoHasName: true }
-];
 
 // Fit an image inside a box, centred, keeping its proportions.
 function contain(c: CanvasRenderingContext2D, image: HTMLImageElement, x: number, y: number, w: number, h: number) {
@@ -149,10 +130,12 @@ export function bannerPole(specs: BannerSpec[]) {
     cloth.castShadow = true;
     group.add(arm, cloth);
     const positions = cloth.geometry.attributes.position as THREE.BufferAttribute;
-    return { positions, base: Float32Array.from(positions.array as Float32Array), phase: Math.random() * 10 };
+    return { cloth, positions, base: Float32Array.from(positions.array as Float32Array), phase: Math.random() * 10 };
   });
   return {
     group,
+    /** Each banner's cloth, in the order given: what a click has to hit. */
+    faces: cloths.map(({ cloth }) => cloth),
     // A slow ripple, stronger toward each banner's free bottom edge.
     update(time: number) {
       cloths.forEach(({ positions, base, phase }) => {

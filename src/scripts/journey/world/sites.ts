@@ -5,9 +5,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stops, type StopId } from '../../../data/journey';
+import { rocks } from '../keep';
+import { hitbox, hotspots } from '../play';
+import { sound } from '../sound';
+import { moonRock } from './space';
 import { hashChain, motorBus, roverLoop, snakeBoard, waybionicArm, type Sculpture } from '../models/sculptures';
 import { display, materialMaker, mergeStatic, sans, seeded, softDot } from '../util';
-import { bannerPole, banners } from './banners';
+import { banners } from './banner-list';
+import { bannerPole } from './banners';
 import { calgaryTower, glassLibrary, olympicOval, saddledome, skyline } from './calgary';
 import { earthRoad, river, type Flat } from './route';
 import { buildHouse, roomTexture } from './house';
@@ -485,6 +490,13 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
       pole.group.position.copy(earthRoad.beside(metres, (left ? -1 : 1) * (close ? 5 : 8)));
       pole.group.lookAt(viewpoint.x, 0, viewpoint.z);
       scene.add(pole.group);
+      // A banner opens its team's story (the dialogs are in the page, in the banners' order).
+      pole.faces.forEach((face, i) => {
+        const grip = hitbox(1.1, 2.2, 0.3);
+        face.add(grip);
+        const which = k * 2 + i;
+        hotspots.push({ target: grip, stop: 'societies', label: () => banners[which].name, quiet: () => which > 1, act: () => dispatchEvent(new CustomEvent('journey:open', { detail: `team-${which}` })) });
+      });
       return pole;
     });
     interactions.societies = { update: (time) => { if (!still) poles.forEach((pole) => pole.update(time)); } };
@@ -733,6 +745,20 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     scene.add(group);
     flats.push({ at, radius: 22 });
   }
+
+  // Seven of the ten hidden moon rocks, tucked beside the stops. (The other three are on the Moon.)
+  ([['home', -6, -10.5, 0.35], ['hvac', 9, 8, 0.5], ['soccer', 6, 12, 0.5], ['waybionic', -8, -9, 0.5], ['lounge', -7, -8.5, 0.5], ['garage', 7, -9, 0.5], ['mars', 8, 9, 0.5]] as [StopId, number, number, number][]).forEach(([stop, along, side, lift], id) => {
+    const stone = moonRock(0.22);
+    stone.position.copy(earthRoad.beside(metresOf(stop) + along, side));
+    stone.position.y += lift;
+    stone.userData.settle = lift; // earth.ts sets it on the finished ground
+    const grip = hitbox(1.3, 1.3, 1.3);
+    stone.add(grip);
+    stone.name = 'moon-rock';
+    scene.add(stone);
+    hotspots.push({ target: grip, stop, label: () => 'A moon rock', quiet: () => true, ready: () => !rocks.has(id), act: () => { rocks.take(id); sound.play('rock'); } });
+    always.push((time) => { stone.visible = !rocks.has(id); if (!still) stone.rotation.y = time * 0.7 + id; });
+  });
 
   // Wood smoke from the chimneys (every house is built by now) on a cold Calgary morning: soft puffs that rise, drift east
   // on the breeze, spread and fade. One set of points for every chimney.

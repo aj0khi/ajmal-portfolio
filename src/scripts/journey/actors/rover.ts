@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { paints } from '../paints';
 import { foil, solarCells } from '../world/textures';
 
 const WHEEL_RADIUS = 0.38;
@@ -62,6 +63,15 @@ export function createRover() {
 
   // The CAD model: millimetres, +X forward and Z up in its own parts (glTF's root turns it Y-up).
   // Its wheels and mast head are separate nodes with origins on their pivots.
+  // The painted panels, with the colour each left the factory in.
+  const panels: { surface: THREE.MeshStandardMaterial; factory: THREE.Color }[] = [{ surface: shell, factory: shell.color.clone() }];
+  let coat = 'bone';
+  const spray = () => panels.forEach(({ surface, factory }) => {
+    const paint = paints[coat];
+    if (paint.colour) surface.color.set(paint.colour); else surface.color.copy(factory);
+    surface.metalness = paint.metal ? 1 : 0.08;
+    surface.roughness = paint.metal ? 0.24 : paint.colour ? 0.36 : 0.55;
+  });
   let model: { wheels: THREE.Object3D[]; head: THREE.Object3D | undefined; lamps: THREE.MeshStandardMaterial[] } | undefined;
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.load(MODEL_URL, (gltf) => {
@@ -93,6 +103,7 @@ export function createRover() {
       else if (/^(rocker|bogie|differential|arm|power|hub)/.test(owner)) { surface.metalness = 0.65; surface.roughness = 0.38; }
       else if (owner === 'lamps') { surface.emissive = new THREE.Color('#ffd9a0'); lamps.push(surface); }
       else { surface.roughness = 0.55; surface.metalness = 0.08; }
+      if (/^(body|deck|housing|dish|cap)/.test(owner) && !panels.some((panel) => panel.surface === surface)) panels.push({ surface, factory: surface.color.clone() });
       surface.needsUpdate = true;
     });
     const wheels = ['lf', 'lm', 'lr', 'rf', 'rm', 'rr'].map((slot) => gltf.scene.getObjectByName(`wheel_${slot}`)).filter((wheel): wheel is THREE.Object3D => Boolean(wheel));
@@ -101,11 +112,18 @@ export function createRover() {
     body.children.forEach((child) => { child.visible = false; });
     standIn.forEach((wheel) => { wheel.visible = false; });
     body.add(holder);
+    spray();
   }, undefined, () => undefined); // without the model, the stand-in keeps driving
 
   let yaw = 0; let pitch = 0;
+  let honkedAt = -Infinity;
   return {
     object,
+    /** Repaint it. The colour stays on for the rest of the trip. */
+    paint(name: string) { if (name in paints) { coat = name; spray(); } },
+    get coat() { return coat; },
+    /** Two flashes of the headlights and a hop on its springs, to go with the horn. */
+    honk() { honkedAt = performance.now() / 1000; },
     // Point the mast head: x and y in -1..1 (the cursor's place on screen), or 0, 0 to rest.
     aim(x: number, y: number, dt: number) {
       const k = 1 - Math.exp(-dt * 6);
@@ -120,9 +138,12 @@ export function createRover() {
       model?.wheels.forEach((wheel) => { wheel.rotation.y = distance / MODEL_WHEEL_RADIUS; });
       body.position.y = Math.sin(time * 9) * 0.015 * moving;
       body.rotation.x = Math.sin(time * 5.3) * 0.006 * moving;
-      headlight.intensity = 40 * lights;
-      lamp.emissiveIntensity = 0.4 + 2.2 * lights;
-      model?.lamps.forEach((surface) => { surface.emissiveIntensity = 0.3 + 2.4 * lights; });
+      const since = performance.now() / 1000 - honkedAt;
+      const flash = since < 0.55 && since % 0.25 < 0.16 ? 1 : 0;
+      if (since < 0.8) { const spring = Math.sin(since * 21) * Math.exp(-since * 5); body.position.y += spring * 0.1; body.rotation.x -= spring * 0.045; }
+      headlight.intensity = 40 * lights + 160 * flash;
+      lamp.emissiveIntensity = 0.4 + 2.2 * lights + 9 * flash;
+      model?.lamps.forEach((surface) => { surface.emissiveIntensity = 0.3 + 2.4 * lights + 9 * flash; });
     }
   };
 }

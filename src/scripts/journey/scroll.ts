@@ -58,6 +58,7 @@ export function createScroll(track: HTMLElement, reduced: boolean) {
   ScrollTrigger.refresh();
   measure();
 
+  let held = false; // a kiosk, a drag or the Moon drive has the controls
   const position = () => lenis?.targetScroll ?? scrollY;
   let direction = 1;
   let snapping = false;
@@ -112,7 +113,7 @@ export function createScroll(track: HTMLElement, reduced: boolean) {
   };
 
   addEventListener('wheel', (event) => {
-    if (!event.deltaY || event.ctrlKey || document.querySelector('dialog[open]')) return;
+    if (held || !event.deltaY || event.ctrlKey || document.querySelector('dialog[open]')) return;
     direction = Math.sign(event.deltaY);
     snapping = false;
     begin();
@@ -123,6 +124,7 @@ export function createScroll(track: HTMLElement, reduced: boolean) {
   let touchY = 0;
   let touching = false;
   addEventListener('touchstart', (event) => {
+    if (held) return;
     touching = true;
     snapping = false;
     touchY = event.touches[0].clientY;
@@ -137,7 +139,7 @@ export function createScroll(track: HTMLElement, reduced: boolean) {
     touchY = y;
   }, { passive: true });
   let touchedAt = -Infinity;
-  addEventListener('touchend', () => { touching = false; touchedAt = performance.now(); arm(); }, { passive: true });
+  addEventListener('touchend', () => { if (held) return; touching = false; touchedAt = performance.now(); arm(); }, { passive: true });
   // After a touch the page keeps coasting natively; wait for that to finish too. Other native
   // scrolls (dragging the scrollbar, find-in-page) are left alone, so a held scrollbar thumb
   // is never yanked away mid-drag.
@@ -166,7 +168,7 @@ export function createScroll(track: HTMLElement, reduced: boolean) {
     const target = event.target as HTMLElement;
     // Text fields and dialogs keep their keys; on a focused button or link only Space is left to
     // the browser (it presses the button), so arrows keep stepping after a click.
-    if (!step || event.altKey || event.ctrlKey || event.metaKey || target.closest('input, textarea, select, [contenteditable], dialog')) return;
+    if (held || !step || event.altKey || event.ctrlKey || event.metaKey || target.closest('input, textarea, select, [contenteditable], dialog')) return;
     if (event.key === ' ' && target.closest('button, a')) return;
     const y = position();
     if (y > marks[marks.length - 1].leave + 4) return; // past the journey: native keys
@@ -180,7 +182,7 @@ export function createScroll(track: HTMLElement, reduced: boolean) {
 
   const dwellTimes = stops.map((stop) => [timeline.labels[stop.id], timeline.labels[`${stop.id}:end`]] as const);
   // While a kiosk is open the journey holds still behind it.
-  const pause = (on: boolean) => { if (on) lenis?.stop(); else lenis?.start(); };
+  const pause = (on: boolean) => { held = on; if (on) lenis?.stop(); else lenis?.start(); };
 
   return { state, timeline, dwellTimes, goToStop, stopAt, pause };
 }
