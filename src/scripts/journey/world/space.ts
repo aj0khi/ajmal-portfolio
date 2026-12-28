@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { rocks as gathered } from '../keep';
 import { atmosphere, clamp, craterTexture, earthTextures, fbm, seeded, smoothstep, softDot, starField } from '../util';
+import { spaceStation } from './passing';
 import { makeRoad } from './route';
 import { regolith, regolithRelief } from './textures';
 
@@ -68,7 +69,13 @@ export function createSpace() {
   const arrival = moon.position.clone().addScaledVector(toStart, 160 + 40);
   const path = new THREE.QuadraticBezierCurve3(start, new THREE.Vector3(280, 150, -760), arrival);
 
-  return { scene, path, moon, textures, update: (time: number) => earth.spin(time) };
+  // A station in low orbit, passed early in the coast, on the far side from the camera.
+  const station = spaceStation();
+  { const by = path.getPoint(0.27); const along = path.getTangent(0.27).normalize(); const side = new THREE.Vector3().crossVectors(along, new THREE.Vector3(0, 1, 0)).normalize(); station.position.copy(by).addScaledVector(side, -150).setY(by.y + 10); station.rotation.set(0.25, 0.9, 0.12); }
+  station.scale.setScalar(1.35);
+  scene.add(station);
+
+  return { scene, path, moon, textures, update: (time: number) => { earth.spin(time); station.rotation.z = 0.12 + Math.sin(time * 0.05) * 0.04; } };
 }
 
 // The Moon's road: from where the rover rolls off the ramp, toward Earth on the horizon. It is

@@ -3,7 +3,7 @@
 // chapter it belongs to; ridges sit inside the bends so each stop appears as you round it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { flight, type StopId } from '../../../data/journey';
+import { flight, stops, type StopId } from '../../../data/journey';
 import { cloudPuffs, fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
 import { peaceBridge } from './calgary';
 import { growGrass, plantShrubs, plantTrees, setWind, type Planting, type Tuft } from './foliage';
@@ -325,6 +325,14 @@ export function createEarth(still: boolean) {
   const LIMIT = { spruce: 4200, broad: 420 };
   const spruce: Planting[] = []; const broad: Planting[] = []; let rockCount = 0;
   const at = new THREE.Vector3(); const turn = new THREE.Euler();
+  // No tree may stand between a parked camera (a desktop's, or a phone's, which is further back)
+  // and the rover it's looking at.
+  const sights = stops.filter((stop) => stop.world === 'earth').flatMap((stop) => [stop.framing, { ...stop.framing, ...stop.tall }].flatMap((framing, i) => {
+    const here = road.frameAt(road.u(stop.at)); const away = Math.cos(framing.pitch) * framing.distance * (i ? 1.45 : 1);
+    const eye = here.position.clone().addScaledVector(here.forward, -Math.cos(framing.yaw) * away).addScaledVector(here.right, Math.sin(framing.yaw) * away);
+    return [here.position.clone(), here.position.clone().addScaledVector(here.forward, Math.min(30, framing.ahead)).addScaledVector(here.right, Math.max(-12, Math.min(12, framing.toward)))].map((to) => new THREE.Line3(eye, to));
+  }));
+  const nearest = new THREE.Vector3(); const blocks = (x: number, z: number) => sights.some((sight) => { at.set(x, 0, z); sight.closestPointToPoint(at, true, nearest); return nearest.distanceTo(at) < 6.5 - 2.5 * sight.closestPointToPointParameter(at, true); });
   for (let attempt = 0; attempt < 60000; attempt += 1) {
     const x = BOARD.centre.x + (random() - 0.5) * BOARD.width * 0.92;
     const z = BOARD.centre.z + (random() - 0.5) * BOARD.depth * 0.92;
@@ -334,7 +342,9 @@ export function createEarth(still: boolean) {
     const y = land.heightAt(x, z);
     const s = 0.7 + random() * 0.9;
     if (weights[3] > 0.5) {
-      if (rockCount < rocks.count && random() < 0.08) {
+      // Loose rock lies on the level, not on the cliff faces.
+      const steep = Math.max(Math.abs(land.heightAt(x + 2, z) - land.heightAt(x - 2, z)), Math.abs(land.heightAt(x, z + 2) - land.heightAt(x, z - 2)));
+      if (rockCount < rocks.count && steep < 1.6 && random() < 0.1) {
         quaternion.setFromEuler(turn.set(random(), random(), random()));
         rocks.setMatrixAt(rockCount++, matrix.compose(at.set(x, y, z), quaternion, scale.setScalar(s * 1.4)));
       }
@@ -348,6 +358,7 @@ export function createEarth(still: boolean) {
     const list = round ? broad : spruce;
     if (list.length >= LIMIT[round ? 'broad' : 'spruce']) continue;
     const light = 0.75 + random() * 0.4;
+    if (blocks(x, z)) continue;
     list.push({
       x, y, z, metres, near: distance < 28, turn: random() * 6.3, size: round ? s * 0.85 : s * 0.9, tall: 0.9 + random() * 0.3,
       tone: round ? new THREE.Color(0.8 * light, 0.86 * light, 0.62 * light) : new THREE.Color(0.52 * light, 0.66 * light, 0.62 * light)
@@ -433,6 +444,7 @@ export function createEarth(still: boolean) {
   scene.children.forEach((child) => { if (child.name === 'moon-rock') child.position.y = land.heightAt(child.position.x, child.position.z) + child.userData.settle; });
   return {
     scene,
+    train: sites.train,
     interact(time: number, dt: number, activity: (id: StopId) => number) {
       if (!still) { drift.value = (time * 0.03) % 1000; setWind(time); sky.drift.value = time % 3600; } // the river slides downstream
       sites.tick(time, dt);

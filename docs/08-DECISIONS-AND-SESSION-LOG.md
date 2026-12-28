@@ -211,3 +211,17 @@ Ajmal asked for the journey to look super realistic and said phone performance i
 - **Also:** a proper wash trailer and weathered drive at Chinook Clean, new river surface, new Rockies, gentler hills.
 - **Cost:** about 5 MB more to download. On software rendering at medium quality, frames take two to four times as long on Earth. Not measured on a real GPU or phone. The low tier leaves out the grass.
 - **Still stylised:** downtown towers, the library and lab, the Saddledome, the Mars yard's hoodoos, the garage, the rocket.
+
+## 2026-12-28 — A place to play in
+
+Ajmal asked for more attractions and more to do at each stop, built directly on `main`. Rules kept: scrolling still carries the whole trip, everything extra is optional and reachable by keyboard, and nothing blocks the way to the resume or email.
+
+- **Clicking the world** (`play.ts`): scenery registers a hotspot; each gets a real button drawn over it. `closeup.ts` steps the camera in for games and lets go on Escape, Done or scroll.
+- **Sound** (`sound.ts`): all generated, off until the visitor turns it on.
+- **Free roam on the Moon** (`explore.ts`): drive, hop and plant a flag in real lunar gravity. A standing hop peaks at 4.9 m and lasts 4.9 s, as v squared over 2g says it should. The idea is SouthPoint's explore mode (credited on screen and in CREDITS.md); the code is new. The flag is stored in the visitor's own browser, so only they see it. A shared flag wall would need a database and moderation.
+- **Downtown** (`world/city.ts`, `world/calgary.ts`): a skyline shaped after Calgary's, one shader for all its glass with small rooms traced behind the lit windows, a new Calgary Tower and Saddledome, a new campus library. Towers light up one by one; the last one sets off fireworks.
+- **At the stops** (`world/attractions.ts`): wash the driveway by hand, snow or drought from the thermostat (`world/weather.ts`), penalties, eight clickable banners placed from the camera's own point of view so none hides another, the WayBionic arm follows a drag (cyclic coordinate descent), a recorder to smash and replay, Snake on the cabinet, a paint shop, a plasma blade, hold to ignite. The blade is labelled an illustration wherever it appears: the preprint is a feasibility study.
+- **Between them** (`world/passing.ts`): a train that keeps pace with the rover, balloons, a tyrannosaur dig, a space station, northern lights.
+- **Ten moon rocks** (`keep.ts`): seven by the road, three that need the rover. All ten unlock the gold paint.
+- **Speed:** measured on Ajmal's own laptop (integrated Radeon), the realistic pass ran at 22 fps at the first stop and fell to the low tier. Small lights now share one real light (`world/glow.ts`), noise comes from a texture, the ground skips layers that don't show, grass is drawn only near the camera, and shadows refresh every other frame below the top tier. Quality can also climb back after a hitch. Add `?perf` to the address to read the scene from the console.
+- **Trees keep out of the shot:** none is planted between a stop's camera (desktop or phone) and what it looks at.

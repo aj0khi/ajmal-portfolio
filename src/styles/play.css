@@ -102,3 +102,4 @@ a.j-chip { display: inline-flex; align-items: center; text-decoration: none; }
 @media (hover: none), (pointer: coarse) { .x-flag { display: block; } }
 html.is-closeup .j-scrim { opacity: 0 !important; }
 .j-spot.is-bare { visibility: hidden; }
+.j-closeup { width: max-content; }

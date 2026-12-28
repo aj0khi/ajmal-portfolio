@@ -57,7 +57,7 @@ export const stops: JourneyStop[] = [
   { id: 'lounge', name: 'Arcade', world: 'earth', at: 432, drive: 1, dwell: 0.8, glide: 1.5, framing: left(22, 3, 0.18, -12), tall: { lift: 1 }, sky: 2.3 },
   { id: 'garage', name: 'Rover garage', world: 'earth', at: 560, drive: 1.4, dwell: 0.8, glide: 2, framing: left(20, 2.6, 0.16, -11), sky: 2.9 },
   { id: 'mars', name: 'Mars yard', world: 'earth', at: 640, drive: 1.3, dwell: 0.8, glide: 1.9, framing: right(22, 3, 0.26, 4, 14), sky: 3.3 },
-  { id: 'launch', name: 'Launch pad', world: 'earth', at: -14, drive: 1.5, dwell: 0.9, glide: 2.1, framing: { yaw: 2.2, pitch: 0.1, distance: 75, lift: 16, ahead: 14, toward: 0, fov: 42 }, sky: 4 },
+  { id: 'launch', name: 'Launch pad', world: 'earth', at: -14, drive: 1.5, dwell: 0.9, glide: 2.1, framing: { yaw: 2.2, pitch: 0.1, distance: 75, lift: 16, ahead: 14, toward: 0, fov: 42 }, tall: { ahead: 29, lift: 9 }, sky: 4 },
   // The landing is framed by the flight storyboard, not the rover rig. A long drive and a
   // slow glide, so one gesture from the pad plays the whole flight at a watchable pace.
   { id: 'southpoint', name: 'SouthPoint', world: 'moon', at: 0, drive: 7.5, dwell: 1, glide: 8, framing: { yaw: 0, pitch: 0, distance: 0, lift: 0, ahead: 0, toward: 0, fov: 42 }, sky: 4 },

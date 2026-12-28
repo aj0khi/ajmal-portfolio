@@ -14,6 +14,7 @@ import { display, display as display_, materialMaker, mergeStatic, sans, seeded,
 import { banners } from './banner-list';
 import { arcade, penalties, plasmaBlade, recorder } from './attractions';
 import { Glow } from './glow';
+import { createBalloons, createTrain, fossil } from './passing';
 import { createWeather } from './weather';
 import { closeup, say, type Shot } from '../closeup';
 import { bannerPole } from './banners';
@@ -750,6 +751,18 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     flats.push({ at, radius: 48 });
   }
 
+  // ---------- Between the stops ----------
+  const train = createTrain(scene, flats);
+  const balloons = createBalloons(scene);
+  balloons(0, 1);
+  if (!still) always.push((time, _dt, lamps) => balloons(time, lamps));
+  {
+    const at = earthRoad.beside(613, -11.5); const bones = fossil();
+    bones.position.copy(at).setY(0.02); bones.lookAt(earthRoad.beside(600, 0)); bones.rotateY(0.35);
+    scene.add(bones);
+    flats.push({ at, radius: 13 });
+  }
+
   // ---------- The badlands ----------
   // The rover team garage: a shed with the door rolled up, three motors on the bench inside.
   {
@@ -871,6 +884,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     flats,
     shrubs,
     interactions,
+    train,
     tick(time: number, dt: number) { always.forEach((run) => run(time, dt, dusk)); },
     update(lamps: number) {
       dusk = lamps;

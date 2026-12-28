@@ -211,6 +211,7 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
       const air = out.scene === ground ? 1 : 0;
       sound.level('wind', air * 0.05 * (1 - clamp(out.flash)));
       sound.level('space', air ? 0 : 0.045);
+      sound.level('train', air * out.train * 0.3);
       sound.level('motor', clamp(out.speed / 6) * 0.055 + (explore.active ? 0.012 : 0), out.speed);
       // On the Moon there's no air to carry it: the engine comes through the frame, muffled.
       sound.level('rumble', out.thrust * (out.scene === moon ? 0.35 : air ? 0.9 : 0.4));

@@ -91,7 +91,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   const shake = (time: number, amount: number) => a.set(Math.sin(time * 47.3) + Math.sin(time * 23.1), Math.sin(time * 39.7) + Math.sin(time * 17.9), Math.sin(time * 31.3)).multiplyScalar(amount * motion);
   // `look` and `tilt` steer the high tier's post-processing: which scene's bloom to use, and
   // how strongly the model-landscape blur applies (full on Earth, none in space).
-  const result = { scene: earth.scene, fov: 42, flash: 0, km: 0, look: 'earth' as Look, tilt: 1, thrust: 0, speed: 0 };
+  const result = { scene: earth.scene, fov: 42, flash: 0, km: 0, look: 'earth' as Look, tilt: 1, thrust: 0, speed: 0, train: 0 };
   // The close-up last asked for, and how far the camera has moved into it.
   let shot: Shot | null = null; let near = 0;
   // Holding the launch stop's button: how long it's been held, 0..1, and what's been counted.
@@ -322,6 +322,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     if (result.scene === space.scene) glare[0](rocket.object.position); else if (result.scene === moon.scene) glare[1](rover.object.position);
     if (result.scene === earth.scene) {
       earth.interact(time, dt, activity);
+      result.train = still ? 0 : earth.train.update(dt, onEarth ? lerp(metres(from, earth.road), metres(to, earth.road), f) : -99, result.speed);
       // The camera never dips into a hill, wherever a framing or blend puts it; the sky dome
       // then follows this frame's camera position, not last frame's.
       camPos.y = Math.max(camPos.y, earth.heightAt(camPos.x, camPos.z) + 2.5);
