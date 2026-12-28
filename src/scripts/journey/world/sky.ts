@@ -16,7 +16,7 @@ interface Keyframe {
 // over the badlands, 4 a golden sunset at the pad. Every one is a bright hour: shade is filled
 // with sky light, so nothing on the ground ever sinks to black.
 const keys: Keyframe[] = [
-  { top: '#3a66c4', horizon: '#ffbd9c', ground: '#6b6470', arch: '#8d86b4', archStrength: 0.55, sun: '#ffd8b4', sunIntensity: 2.7, sunElevation: 0.5, sunAzimuth: 2.6, hemiSky: '#c3cff2', hemiGround: '#7d7264', hemi: 2.1, lamps: 0.7, stars: 0.3, fog: '#c3a9b4' },
+  { top: '#3a66c4', horizon: '#ffbd9c', ground: '#6b6470', arch: '#8d86b4', archStrength: 0.55, sun: '#ffdcb6', sunIntensity: 3.9, sunElevation: 0.5, sunAzimuth: -0.6, hemiSky: '#d2dcf8', hemiGround: '#8d8272', hemi: 2.5, lamps: 0.7, stars: 0.3, fog: '#c3a9b4' },
   { top: '#3f80d6', horizon: '#ffcb90', ground: '#7a6c5c', arch: '#9c97ae', archStrength: 0.5, sun: '#ffd9a8', sunIntensity: 3.2, sunElevation: 0.32, sunAzimuth: 0.4, hemiSky: '#c6d6f2', hemiGround: '#7d6c54', hemi: 1.35, lamps: 0.2, stars: 0, fog: '#e3c4a8' },
   { top: '#2f7edc', horizon: '#b9dcf4', ground: '#7a7262', arch: '#d3dae4', archStrength: 0.3, sun: '#fff0d6', sunIntensity: 3.8, sunElevation: 0.7, sunAzimuth: 0.7, hemiSky: '#cfe2fa', hemiGround: '#7d6f58', hemi: 1.05, lamps: 0, stars: 0, fog: '#bdd5e4' },
   { top: '#2778dc', horizon: '#c2e0f4', ground: '#8a6e56', arch: '#e2e6ea', archStrength: 0.25, sun: '#fff6e6', sunIntensity: 3.7, sunElevation: 1.02, sunAzimuth: -0.6, hemiSky: '#dcebfb', hemiGround: '#8f6a50', hemi: 1.05, lamps: 0, stars: 0, fog: '#d5dcda' },
