@@ -3,7 +3,7 @@
 // and from the sides and blended by slope, so nothing smears on steep ground, and both carry
 // normal maps, so low light rakes across them.
 import * as THREE from 'three';
-import { noiseGlsl, surfaceMaps } from './surfaces';
+import { noiseGlsl, noiseMap, surfaceMaps } from './surfaces';
 import { sandstone, strata } from './textures';
 
 /** Expects vertex colours, and an `aRock` attribute: 0 grass, 1 badlands. */
@@ -11,6 +11,7 @@ export function groundMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   const meadow = surfaceMaps('meadow'); const gravel = surfaceMaps('gravel');
   const uniforms = {
+    noiseMap,
     uMeadow: { value: meadow.map }, uMeadowN: { value: meadow.normalMap }, uGravel: { value: gravel.map }, uGravelN: { value: gravel.normalMap },
     uRock: { value: sandstone() }, uStrata: { value: strata() }
   };
@@ -24,33 +25,48 @@ export function groundMaterial() {
         uniform sampler2D uMeadow, uMeadowN, uGravel, uGravelN, uRock, uStrata;
         varying float vRock; varying vec3 vGround; varying vec3 vUpright;
         ${noiseGlsl}
+        vec3 dGx, dGy; // how the ground position changes across a pixel, for lookups inside branches
+        vec4 look(sampler2D map, vec2 at, vec2 dx, vec2 dy, float tile) { return textureGrad(map, at / tile, dx / tile, dy / tile); }
+        // From above, and from each side only where the slope lets that side show.
         vec3 across(sampler2D map, float tile, vec3 blend) {
-          return texture2D(map, vGround.xz / tile).rgb * blend.y + texture2D(map, vGround.zy / tile).rgb * blend.x + texture2D(map, vGround.xy / tile).rgb * blend.z;
+          vec3 sum = look(map, vGround.xz, dGx.xz, dGy.xz, tile).rgb * blend.y;
+          if (blend.x > 0.02) sum += look(map, vGround.zy, dGx.zy, dGy.zy, tile).rgb * blend.x;
+          if (blend.z > 0.02) sum += look(map, vGround.xy, dGx.xy, dGy.xy, tile).rgb * blend.z;
+          return sum / (blend.y + (blend.x > 0.02 ? blend.x : 0.0) + (blend.z > 0.02 ? blend.z : 0.0));
         }`)
       .replace('#include <map_fragment>', /* glsl */ `
         vec3 upright = normalize(vUpright);
         vec3 blend = pow(abs(upright), vec3(5.0));
         blend /= blend.x + blend.y + blend.z;
+        dGx = dFdx(vGround); dGy = dFdy(vGround);
+        float broad = 0.78 + 0.44 * fbm3(vGround.xz * 0.035 + 7.0);
+        vec3 lawn = vec3(0.0); vec3 stone = vec3(0.0);
+        if (vRock < 0.99) {
         // Two sizes of the same photograph, mixed in drifting patches, hide the tiling.
-        float drift = smoothstep(0.35, 0.65, fbm2(vGround.xz * 0.09));
+        float drift = smoothstep(0.35, 0.65, fbm3(vGround.xz * 0.09));
         vec3 turf = mix(across(uMeadow, 2.6, blend), across(uMeadow, 7.3, blend), 0.25 + 0.5 * drift);
         float light = dot(turf, vec3(0.3, 0.59, 0.11)) / 0.085;
-        float broad = 0.78 + 0.44 * fbm2(vGround.xz * 0.035 + 7.0);
-        vec3 lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.38) * broad;
+        lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.38) * broad;
+        }
+        if (vRock > 0.01) {
         // Badlands: gritty ground, and on the faces the beds, coloured by height.
         vec3 grit = across(uGravel, 3.4, blend);
         float gritLight = dot(grit, vec3(0.3, 0.59, 0.11)) / 0.23;
         float bed = vGround.y + sin(vGround.x * 0.045 + vGround.z * 0.03) * 1.6 + sin(vGround.z * 0.13 - vGround.x * 0.09) * 0.5 + (fbm2(vGround.xz * 0.35) - 0.5) * 0.9;
         float cliff = smoothstep(0.1, 0.38, 1.0 - upright.y) * smoothstep(0.6, 3.0, vGround.y);
-        vec3 stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.8);
+        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.8);
         stone *= mix(vec3(gritLight), across(uRock, 9.0, blend) * mix(1.0, gritLight, 0.45), cliff) * broad;
+        }
         diffuseColor.rgb = mix(lawn, stone, vRock);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         {
           // The maps' slopes, laid along the world axes each projection uses.
-          vec2 top = mix(texture2D(uMeadowN, vGround.xz / 2.6).xy, texture2D(uGravelN, vGround.xz / 3.4).xy, vRock) * 2.0 - 1.0;
-          vec2 sideX = texture2D(uGravelN, vGround.zy / 3.4).xy * 2.0 - 1.0;
-          vec2 sideZ = texture2D(uGravelN, vGround.xy / 3.4).xy * 2.0 - 1.0;
+          vec2 top = vec2(0.0); vec2 sideX = vec2(0.0); vec2 sideZ = vec2(0.0);
+          if (vRock < 0.99) top += look(uMeadowN, vGround.xz, dGx.xz, dGy.xz, 2.6).xy * (1.0 - vRock);
+          if (vRock > 0.01) top += look(uGravelN, vGround.xz, dGx.xz, dGy.xz, 3.4).xy * vRock;
+          top = top * 2.0 - 1.0;
+          if (blend.x > 0.02) sideX = look(uGravelN, vGround.zy, dGx.zy, dGy.zy, 3.4).xy * 2.0 - 1.0;
+          if (blend.z > 0.02) sideZ = look(uGravelN, vGround.xy, dGx.xy, dGy.xy, 3.4).xy * 2.0 - 1.0;
           vec3 slope = vec3(top.x, 0.0, top.y) * blend.y + vec3(0.0, sideX.y, sideX.x) * blend.x + vec3(sideZ.x, sideZ.y, 0.0) * blend.z;
           float near = 1.0 - smoothstep(30.0, 140.0, length(vViewPosition));
           normal = normalize((viewMatrix * vec4(normalize(normalize(vUpright) + slope * mix(0.35, 1.0, near)), 0.0)).xyz);
@@ -66,7 +82,7 @@ export function roadMaterial() {
   const material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, normalScale: new THREE.Vector2(0.7, 0.7) });
   const wet = { value: 1 };
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uWet = wet;
+    shader.uniforms.uWet = wet; shader.uniforms.noiseMap = noiseMap;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vRoad;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoad = vec3((modelMatrix * vec4(position, 1.0)).xz, uv.x);');
@@ -89,8 +105,11 @@ export function roadMaterial() {
         float tracks = 0.0;
         for (int k = 0; k < 4; k++) { float c = k == 0 ? 0.3 : k == 1 ? 0.76 : k == 2 ? 1.24 : 1.7; tracks += exp(-pow((lane - c) / 0.09, 2.0)); }
         float worn = fbm2(vRoad.xy * 0.25);
-        vec2 bent = vRoad.xy + (vec2(fbm2(vRoad.xy * 1.3), fbm2(vRoad.yx * 1.3 + 5.0)) - 0.5) * 1.1;
-        float crack = (1.0 - smoothstep(0.004, 0.022, cracks(bent * 0.42))) * smoothstep(0.5, 0.66, worn);
+        float crack = 0.0;
+        if (worn > 0.5) {
+          vec2 bent = vRoad.xy + (vec2(fbm3(vRoad.xy * 1.3), fbm3(vRoad.yx * 1.3 + 5.0)) - 0.5) * 1.1;
+          crack = (1.0 - smoothstep(0.004, 0.022, cracks(bent * 0.42))) * smoothstep(0.5, 0.66, worn);
+        }
         float patched = smoothstep(0.66, 0.675, vnoise(vRoad.xy * 0.13 + 3.0));
         diffuseColor.rgb *= 0.52 * (0.8 + worn * 0.45) * (1.0 - tracks * 0.16) * (1.0 - patched * 0.34) * (1.0 - crack * 0.75);
         damp = uWet * smoothstep(0.47, 0.66, fbm2(vRoad.xy * 0.42 + 11.0) + tracks * 0.05);
@@ -105,6 +124,7 @@ export function roadMaterial() {
 export function wornPaint(color: string) {
   const material = new THREE.MeshStandardMaterial({ color, roughness: 0.75, transparent: true, depthWrite: false });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.noiseMap = noiseMap;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = (modelMatrix * vec4(position, 1.0)).xz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec2 vAt;\n${noiseGlsl}`)
       .replace('#include <map_fragment>', 'diffuseColor.a = 0.92 - 0.75 * smoothstep(0.42, 0.72, fbm2(vAt * 7.0) * 0.6 + fbm2(vAt * 0.6) * 0.45);\ndiffuseColor.rgb *= 0.75 + 0.3 * vnoise(vAt * 3.0);');
@@ -115,6 +135,7 @@ export function shoulderMaterial() {
   const { map, normalMap, arm } = surfaceMaps('gravel');
   const material = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, roughness: 1, color: '#a39d92', transparent: true, depthWrite: false });
   material.onBeforeCompile = (shader) => {
+    shader.uniforms.noiseMap = noiseMap;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvAt = vec3((modelMatrix * vec4(position, 1.0)).xz, uv.x);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vAt;\n${noiseGlsl}`)
       .replace('#include <map_fragment>', '#include <map_fragment>\nfloat out_ = abs(vAt.z - 0.5) * 2.0;\ndiffuseColor.a = 1.0 - smoothstep(0.35, 0.75, out_ + (fbm2(vAt.xy * 2.2) - 0.5) * 0.9);');

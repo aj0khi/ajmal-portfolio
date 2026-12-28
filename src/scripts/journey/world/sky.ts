@@ -4,7 +4,7 @@
 // with a strip of clear amber sky under it, the weather Calgary is known for.
 import * as THREE from 'three';
 import { clamp, lerp, starField } from '../util';
-import { noiseGlsl } from './surfaces';
+import { noiseGlsl, noiseMap } from './surfaces';
 
 interface Keyframe {
   top: string; horizon: string; ground: string; arch: string; archStrength: number;
@@ -28,6 +28,7 @@ const mixColor = (a: string, b: string, t: number, out: THREE.Color) => out.set(
 
 export function createSky(scene: THREE.Scene) {
   const uniforms = {
+    noiseMap,
     uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
     uArch: { value: new THREE.Color() }, uArchStrength: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }
@@ -78,7 +79,7 @@ export function createSky(scene: THREE.Scene) {
         }`
     })
   );
-  dome.renderOrder = -10;
+  dome.renderOrder = 10; // last of the solid things, so hidden sky costs nothing
   scene.add(dome);
 
   const stars = starField(1800, 1100, 11);

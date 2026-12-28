@@ -2,6 +2,7 @@
 // bottom of the engine bell, so standing it on a pad is just setting y. Smoke lives in world
 // space (not on the rocket), so the column hangs in the air after lift-off.
 import * as THREE from 'three';
+import { Glow } from '../world/glow';
 import { smokePuff } from '../util';
 
 export function createRocket() {
@@ -93,7 +94,7 @@ export function createRocket() {
   flame(19, (t) => 0.95 + 1.25 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) * (1 - t * 0.55), false);
   flame(11, (t) => 0.8 * (1 - t) ** 0.7 + 0.02, true);
   object.add(plume);
-  const glow = new THREE.PointLight(0xff8a3c, 0, 160, 1.3);
+  const glow = new Glow(0xff8a3c, 0, 160, 1.3);
   glow.position.y = -3;
   object.add(glow);
 

@@ -12,6 +12,7 @@ import { moonRock } from './space';
 import { hashChain, motorBus, roverLoop, snakeBoard, waybionicArm, type Sculpture } from '../models/sculptures';
 import { display, materialMaker, mergeStatic, sans, seeded, softDot } from '../util';
 import { banners } from './banner-list';
+import { Glow } from './glow';
 import { bannerPole } from './banners';
 import { calgaryTower, glassLibrary, olympicOval, saddledome, skyline } from './calgary';
 import { earthRoad, river, type Flat } from './route';
@@ -305,7 +306,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     cleaner.add(mist);
     chinook.add(cleaner);
     // A work light on the trailer, the way crews light a driveway before sunrise.
-    const worklight = new THREE.PointLight(0xfff1dc, 26, 16, 1.4);
+    const worklight = new Glow(0xfff1dc, 26, 16, 1.4);
     worklight.position.set(2.4, 4.4, 8.4);
     chinook.add(worklight);
     // The cleaner works in rows across the driveway. Until the visitor takes over it runs as a
@@ -700,7 +701,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     bus.object.scale.setScalar(1.5);
     group.add(bus.object);
     interactions.garage = fromSculpture(bus);
-    const bulb = new THREE.PointLight(0xffd7a0, 30, 16, 1.6);
+    const bulb = new Glow(0xffd7a0, 30, 16, 1.6);
     bulb.position.set(0, 6, -6);
     group.add(bulb);
     scene.add(group);

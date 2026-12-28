@@ -37,11 +37,30 @@ export function metricBox(w: number, h: number, d: number, tile = 1) {
   return geometry;
 }
 
-// Value noise for shaders, shared by the road, the ground and the sky.
+// Value noise for shaders, shared by the road, the ground and the sky. The random values live in
+// a small texture and the graphics card does the blending, so a sample costs one lookup instead
+// of four hashes. Materials that use it need `noiseMap` among their uniforms.
+const lattice = (() => {
+  const N = 256; const values = new Uint16Array(N * N);
+  const fract = (x: number) => x - Math.floor(x);
+  for (let y = 0; y < N; y += 1) for (let x = 0; x < N; x += 1) {
+    const a = fract(x * 123.34); const b = fract(y * 456.21); const d = a * (a + 45.32) + b * (b + 45.32);
+    values[y * N + x] = THREE.DataUtils.toHalfFloat(fract((a + d) * (b + d)));
+  }
+  const texture = new THREE.DataTexture(values, N, N, THREE.RedFormat, THREE.HalfFloatType);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = texture.minFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+})();
+export const noiseMap = { value: lattice };
 export const noiseGlsl = /* glsl */ `
-  float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  uniform sampler2D noiseMap;
+  float hash21(vec2 p) { return texelFetch(noiseMap, ivec2(mod(p, 256.0)), 0).r; }
   float vnoise(vec2 p) {
     vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash21(i), hash21(i + vec2(1.0, 0.0)), f.x), mix(hash21(i + vec2(0.0, 1.0)), hash21(i + vec2(1.0, 1.0)), f.x), f.y);
+    return textureLod(noiseMap, (i + f + 0.5) / 256.0, 0.0).r;
   }
-  float fbm2(vec2 p) { float s = 0.0; float a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s / 0.97; }`;
+  float fbm2(vec2 p) { float s = 0.0; float a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s / 0.97; }
+  // Three octaves, for broad tints where the fine ones wouldn't show.
+  float fbm3(vec2 p) { float s = 0.0; float a = 0.5; for (int i = 0; i < 3; i++) { s += a * vnoise(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s / 0.875; }`;

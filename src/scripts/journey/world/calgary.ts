@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { materialMaker, mergeStatic, seeded, softDot } from '../util';
+import { Glow } from './glow';
 import { concrete } from './textures';
 
 const material = materialMaker(0.8);
@@ -61,9 +62,7 @@ export function calgaryTower(still = false) {
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: '#ff9a3c', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   glow.scale.setScalar(48);
   glow.position.y = 4;
-  // The light hangs on the tower, not in the flame group, which is hidden while dark: three.js
-  // drops lights under hidden parents, and a change in the light count recompiles every shader.
-  const light = new THREE.PointLight(0xff8a3c, 0, 90, 1.4);
+  const light = new Glow(0xff8a3c, 0, 90, 1.4);
   light.position.y = 166;
   flame.add(outer, core, glow);
   group.add(flame, light);

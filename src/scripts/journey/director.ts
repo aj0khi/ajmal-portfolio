@@ -10,6 +10,7 @@ import { createRover } from './actors/rover';
 import { createExplore } from './explore';
 import { createEarth } from './world/earth';
 import type { Road, RoadFrame } from './world/route';
+import { createGlowLight } from './world/glow';
 import { createMoon, createSpace } from './world/space';
 import type { Look } from './post';
 import { clamp, easeIn, easeInOut, easeOut, lerp, range, smoothstep } from './util';
@@ -38,6 +39,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   earth.scene.add(smoke.object);
   moon.scene.add(dust.object);
   const explore = createExplore(moon, rover);
+  const glare = [createGlowLight(space.scene), createGlowLight(moon.scene)]; // the engine's light, off Earth
 
   const metres = (stop: (typeof stops)[number], road: Road) => (stop.at < 0 ? road.length + stop.at : stop.at);
   const parked = earth.road.frameAt(earth.road.u(metres(stops[LAUNCH], earth.road)));
@@ -304,6 +306,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     const greeting = 1 - smoothstep(0.1, 0.5, p);
     if (pointer && greeting > 0) rover.aim(pointer.x * greeting, pointer.y * greeting, dt);
     else rover.aim(0, 0, dt);
+    if (result.scene === space.scene) glare[0](rocket.object.position); else if (result.scene === moon.scene) glare[1](rover.object.position);
     if (result.scene === earth.scene) {
       earth.interact(time, dt, activity);
       // The camera never dips into a hill, wherever a framing or blend puts it; the sky dome

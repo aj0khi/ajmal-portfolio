@@ -88,7 +88,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   const resize = () => {
     width = canvas.clientWidth || innerWidth;
     height = canvas.clientHeight || innerHeight;
-    const ratio = Math.max(Math.min(1, devicePixelRatio), Math.min(devicePixelRatio, tiers[tier].pixelRatio) * scale);
+    const ratio = Math.max(0.72, Math.min(devicePixelRatio, tiers[tier].pixelRatio) * scale);
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height, false);
     post?.setSize(width, height, ratio);
@@ -113,8 +113,9 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   applyTier();
   addEventListener('resize', resize);
   const watch = start.pinned ? null : frameWatch(() => {
-    // Two steps at most (2x screens: 2, 1.4, then 1) before effects go.
-    if (renderer.getPixelRatio() > 1.05) { scale *= 0.7; resize(); }
+    // Post-processing goes first, then sharpness in steps; the grass and shadows go last.
+    if (tier === 2) { tier = 1; applyTier(); }
+    else if (renderer.getPixelRatio() > 0.75) { scale *= 0.82; resize(); }
     else if (tier > 0) { tier = (tier - 1) as Tier; applyTier(); }
   });
 
@@ -152,6 +153,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   }
 
   let last = performance.now();
+  let tick = 0;
   let ready = false;
   let shift = 0;
   const sway = { x: 0, y: 0 };
@@ -210,6 +212,9 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     director.dust.material.uniforms.uScale.value = pixelsPerUnit;
     // Until every shader is compiled the poster stays up; the cards keep working meanwhile.
     if (!ready) return;
+    // Shadows are redrawn every other frame below the top tier: half the cost, no visible lag.
+    renderer.shadowMap.autoUpdate = tier === 2;
+    if (tier === 1 && (tick += 1) % 2) renderer.shadowMap.needsUpdate = true;
     if (post) {
       // Focus the tilt-shift between the rover and the middle of the frame, so both the rover
       // and the landmark it has stopped beside stay sharp. Eased so the band never jumps.
@@ -235,8 +240,8 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   };
   // Not in a hidden tab. The scene shows behind the whole page, ending included.
   document.addEventListener('visibilitychange', () => run(!document.hidden));
-  // Dev only (stripped from production builds): lets tests and the tuning panel read the scene.
-  if (import.meta.env.DEV) Object.assign(window, { __journey: { camera, director, renderer, scroll, tier: () => tierNames[tier] } });
+  // With ?perf in the address (or in development), tests can read and time the scene.
+  if (import.meta.env.DEV || /[?&]perf/.test(location.search)) Object.assign(window, { __journey: { camera, director, renderer, scroll, tier: () => tierNames[tier] } });
   run(!document.hidden);
   // Compile every material's shader for all three scenes up front, off the main thread where
   // the browser can (KHR_parallel_shader_compile). Otherwise each new area compiles its

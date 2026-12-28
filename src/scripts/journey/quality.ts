@@ -3,15 +3,15 @@
 // slow for a few seconds. `?quality=low|medium|high` pins a tier and turns the watching off.
 //
 //   high    post-processing (bloom, tilt-shift, vignette, MSAA), shadows, sharp pixels
-//   medium  shadows, the browser's own antialiasing, a little softer
-//   low     no shadows, one pixel per CSS pixel
+//   medium  shadows and grass, the browser's own antialiasing, a little softer
+//   low     no shadows, no grass, one pixel per CSS pixel
 export type Tier = 0 | 1 | 2;
 export const tierNames = ['low', 'medium', 'high'] as const;
 
 export interface TierSettings { pixelRatio: number; shadows: boolean; post: boolean }
 export const tiers: Record<Tier, TierSettings> = {
   0: { pixelRatio: 1, shadows: false, post: false },
-  1: { pixelRatio: 1.5, shadows: true, post: false },
+  1: { pixelRatio: 1.25, shadows: true, post: false },
   2: { pixelRatio: 1.75, shadows: true, post: true }
 };
 
@@ -26,6 +26,12 @@ export function guessTier(): { tier: Tier; pinned: boolean } {
   const phone = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820;
   if (cores <= 2 || memory <= 2) return { tier: 0, pinned: false };
   if (phone || cores <= 4 || memory <= 4) return { tier: 1, pinned: false };
+  // Graphics built into the processor share its memory and power: they start in the middle.
+  const probe = document.createElement('canvas').getContext('webgl2');
+  const info = probe?.getExtension('WEBGL_debug_renderer_info');
+  const gpu = info ? String(probe!.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+  probe?.getExtension('WEBGL_lose_context')?.loseContext();
+  if (/Intel|Radeon(\(TM\)| \(TM\))? Graphics|Vega \d+ Graphics|Adreno|Mali/i.test(gpu) && !/Arc\(TM\) [AB]\d/i.test(gpu)) return { tier: 1, pinned: false };
   return { tier: 2, pinned: false };
 }
 

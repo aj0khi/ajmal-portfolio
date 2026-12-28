@@ -11,6 +11,7 @@ import { groundMaterial, roadMaterial, shoulderMaterial, wornPaint } from './gro
 import { biomes, biomeWeights, createLand, earthRoad, river, ROAD_WIDTH, type Ridge } from './route';
 import { picture } from './surfaces';
 import { concrete, groundDetail, sandstone } from './textures';
+import { createGlowLight, Glow } from './glow';
 import { buildSites } from './sites';
 import { createSky } from './sky';
 
@@ -76,6 +77,7 @@ export function createEarth(still: boolean) {
   // The landscape's colours come from its vertices; the material multiplies grain over them,
   // so up close the grass isn't flat paint and the cliffs are layered rock.
   const terrain = new THREE.Mesh(geometry, groundMaterial());
+  terrain.renderOrder = 2; // after what stands on it, so covered ground is skipped
   terrain.receiveShadow = true;
   scene.add(terrain);
   // The fields beyond the board: a sheet with the board cut out of it (slightly overlapped),
@@ -236,10 +238,6 @@ export function createEarth(still: boolean) {
   arm.position.set(3.6, 28, 0);
   tower.add(arm);
   padGroup.add(mergeStatic(tower));
-  const flood = new THREE.SpotLight(0xfff0d8, 0, 90, 0.42, 0.6, 1.2);
-  flood.position.set(20, 22, 18);
-  flood.target.position.set(0, 12, 0);
-  padGroup.add(flood, flood.target);
   scene.add(padGroup);
 
   // Street lamps on the street and through campus, sodium-orange before dawn.
@@ -273,14 +271,24 @@ export function createEarth(still: boolean) {
   });
   quaternion.identity();
   // Real light from the lamps nearest the rover, faded in and out as it passes them.
-  const beams = Array.from({ length: 3 }, () => {
+  const beams = Array.from({ length: 2 }, () => {
     const beam = new THREE.SpotLight(0xffb566, 0, 26, 1.12, 0.85, 1.5);
     scene.add(beam, beam.target);
     return beam;
   });
-  const lightLamps = (focus: THREE.Vector3, level: number) => {
+  // At the launch pad there are no street lamps, and the first beam becomes the rocket's floodlight.
+  const lightLamps = (focus: THREE.Vector3, level: number, rocketLit: number) => {
+    const [flood] = beams;
+    const flooding = rocketLit > 0.01;
+    flood.color.set(flooding ? 0xfff0d8 : 0xffb566);
+    flood.distance = flooding ? 90 : 26; flood.angle = flooding ? 0.42 : 1.12; flood.decay = flooding ? 1.2 : 1.5; flood.penumbra = flooding ? 0.6 : 0.85;
     const nearest = lampLight.map((at) => ({ at, away: Math.hypot(at.x - focus.x, at.z - focus.z) })).sort((p, q) => p.away - q.away);
     beams.forEach((beam, i) => {
+      if (i === 0 && flooding) {
+        beam.position.set(pad.x + 20, 22, pad.z + 18); beam.target.position.set(pad.x, 12, pad.z); beam.target.updateMatrixWorld();
+        beam.intensity = rocketLit * 300;
+        return;
+      }
       const { at, away } = nearest[i];
       beam.position.copy(at); beam.target.position.set(at.x, 0, at.z); beam.target.updateMatrixWorld();
       beam.intensity = level * 95 * (1 - smoothstep(30, 52, away));
@@ -294,7 +302,7 @@ export function createEarth(still: boolean) {
   });
   pools.renderOrder = 1;
   scene.add(poles, heads, pools);
-  const porch = new THREE.PointLight(0xffc27a, 0, 18, 1.6);
+  const porch = new Glow(0xffc27a, 0, 18, 1.6);
   porch.position.copy(road.beside(8, -7.4)).setY(2.3);
   scene.add(porch);
 
@@ -418,6 +426,7 @@ export function createEarth(still: boolean) {
   scene.add(clouds);
 
   const sky = createSky(scene);
+  const glowLight = createGlowLight(scene);
   // Each stop's live parts run while the rover is near, and once more as it leaves so they can
   // settle (the driveway regrimes, motors spin down).
   const wasActive = new Map<StopId, number>();
@@ -447,12 +456,14 @@ export function createEarth(still: boolean) {
       glowMaterial.opacity = lamps * 0.55;
       poolMaterial.opacity = lamps * 0.05;
       porch.intensity = lamps * 9;
-      flood.intensity = rocketLit * 300;
       sites.update(lamps);
       cloudMaterials.forEach((cloud) => cloud.color.copy(sky.cloudTint));
       haze.copy(sky.horizon);
       tarmac.wet.value = Math.max(0, 1 - time * 1.1);
-      lightLamps(focus, lamps);
+      lightLamps(focus, lamps, rocketLit);
+      glowLight(focus);
+      // Grass blades are finer than a pixel past about sixty metres.
+      meadow.children.forEach((patch) => { const ball = (patch as THREE.InstancedMesh).boundingSphere!; patch.visible = ball.center.distanceTo(eye) < ball.radius + 48; });
       return lamps;
     }
   };
