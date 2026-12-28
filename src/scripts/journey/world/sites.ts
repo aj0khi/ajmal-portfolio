@@ -3,13 +3,16 @@
 // lounge, soccer pitch), the rover team garage, the Mars yard in the badlands, and the pad.
 // Everything is placed by stop metres, so moving a stop in journey.ts moves its site with it.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { stops, type StopId } from '../../../data/journey';
 import { hashChain, motorBus, roverLoop, snakeBoard, waybionicArm, type Sculpture } from '../models/sculptures';
 import { display, materialMaker, mergeStatic, sans, seeded, softDot } from '../util';
 import { bannerPole, banners } from './banners';
 import { calgaryTower, glassLibrary, olympicOval, saddledome, skyline } from './calgary';
 import { earthRoad, river, type Flat } from './route';
-import { brick, concrete, corrugated, curtainWall, hazardStripes, shingles, siding } from './textures';
+import { buildHouse, roomTexture } from './house';
+import { picture } from './surfaces';
+import { brick, concrete, corrugated, curtainWall, hazardStripes } from './textures';
 
 // A stop's live parts: `update` runs while the stop is near (`active` 0..1, 1 = parked here);
 // `control` takes the card's sliders and buttons.
@@ -177,33 +180,18 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   const flats: Flat[] = [];
   const interactions: Partial<Record<StopId, Interaction>> = {};
   const chimneys: THREE.Vector3[] = [];
-  const windowGlow = material('#2a2a30', { emissive: '#ffc77a', emissiveIntensity: 1 });
 
   // ---------- The street ----------
+  const windowGlass = new THREE.MeshStandardMaterial({ color: '#0d1016', emissive: '#ffffff', emissiveMap: roomTexture(), emissiveIntensity: 1, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.4 });
+  const porchLamp = new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffcf8a', emissiveIntensity: 1, roughness: 0.4 });
+  const shrubs: THREE.Vector3[] = [];
   const house = (metres: number, side: number, colour: string, along = 0) => {
     const { group, at } = site(metres, side, along);
-    const lap = siding(colour);
-    lap.repeat.set(2, 1);
-    group.add(box(9, 4.6, 8, material('#ffffff', { map: lap }), 0, 2.3));
-    const roofShape = new THREE.Shape([new THREE.Vector2(-5.2, 0), new THREE.Vector2(5.2, 0), new THREE.Vector2(0, 3.2)]);
-    const tiles = shingles();
-    tiles.repeat.set(0.45, 0.45);
-    const roof = new THREE.Mesh(new THREE.ExtrudeGeometry(roofShape, { depth: 9, bevelEnabled: false }), material('#ffffff', { map: tiles, roughness: 0.9 }));
-    roof.position.set(0, 4.6, -4.5);
-    roof.castShadow = true;
-    group.add(roof);
-    group.add(box(3.6, 2.8, 0.2, '#cfc6b4', 2.2, 1.4, 4.05));
-    [-2.6, 0].forEach((x) => { const pane = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.2, 0.1), windowGlow); pane.position.set(x, 2.8, 4.05); group.add(pane); });
-    group.add(box(4, 0.08, 7, '#9a978f', 2.2, 0.05, 7.5));
-    // A brick chimney through the roof and a mailbox at the end of the driveway.
-    const chimneyBrick = brick('#7a3e32');
-    chimneyBrick.repeat.set(0.5, 1);
-    group.add(box(0.9, 3, 0.9, material('#ffffff', { map: chimneyBrick }), -2.8, 6.2, -1.6));
-    group.add(box(0.08, 1.1, 0.08, '#3a3a40', 4.6, 0.55, 10.6));
-    group.add(box(0.36, 0.3, 0.5, '#33363c', 4.6, 1.2, 10.6));
-    mergeStatic(group);
+    const built = buildHouse(colour, windowGlass, porchLamp);
+    group.add(built.group);
     group.updateMatrixWorld(true);
-    chimneys.push(group.localToWorld(new THREE.Vector3(-2.8, 7.8, -1.6)));
+    shrubs.push(...built.shrubs.map((spot) => group.localToWorld(spot)));
+    chimneys.push(group.localToWorld(new THREE.Vector3(-2.8, 8.05, -1.6)));
     scene.add(group);
     flats.push({ at, radius: 16 });
     return group;
@@ -255,29 +243,46 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   {
     const chinook = house(metresOf('chinook'), -12, '#c8bfae');
     // The driveway is clean concrete under a grime layer; the cleaner erases grime as it passes.
-    const W = 128; const H = 224;
+    const W = 512; const H = 896;
     const display = document.createElement('canvas'); display.width = W; display.height = H;
     const grime = document.createElement('canvas'); grime.width = W; grime.height = H;
     const view = display.getContext('2d')!; const dirt = grime.getContext('2d')!;
     const random = seeded(31);
     const soil = () => {
       dirt.globalCompositeOperation = 'source-over';
-      dirt.fillStyle = '#3f3c34';
+      dirt.fillStyle = '#4a463b';
       dirt.fillRect(0, 0, W, H);
-      for (let i = 0; i < 900; i += 1) { dirt.fillStyle = `rgba(24,22,18,${random() * 0.5})`; dirt.fillRect(random() * W, random() * H, 3 + random() * 8, 3 + random() * 8); }
+      // Years of it: soft algae and soil stains, oil drips where a car parks, tyre marks.
+      const stain = (x: number, y: number, r: number, tone: string, strength: number) => {
+        const spot = dirt.createRadialGradient(x, y, 0, x, y, r);
+        spot.addColorStop(0, `rgba(${tone},${strength})`); spot.addColorStop(0.55, `rgba(${tone},${strength * 0.55})`); spot.addColorStop(1, `rgba(${tone},0)`);
+        dirt.fillStyle = spot; dirt.fillRect(x - r, y - r, r * 2, r * 2);
+      };
+      for (let i = 0; i < 150; i += 1) stain(random() * W, random() * H, 14 + random() ** 2 * 110, ['28,27,20', '96,88,70', '48,54,34', '70,60,48'][i % 4], 0.1 + random() * 0.25);
+      for (let i = 0; i < 26; i += 1) stain(W * 0.5 + (random() - 0.5) * 120, H * 0.4 + (random() - 0.5) * 200, 5 + random() * 24, '10,9,9', 0.5);
+      [0.27, 0.73].forEach((x) => { for (let y = 0; y < H; y += 12) stain(x * W + (random() - 0.5) * 10, y, 34, '18,17,16', 0.13); });
+      for (let i = 0; i < 16000; i += 1) { dirt.fillStyle = `rgba(${random() > 0.4 ? '16,14,11' : '150,142,122'},${random() * 0.28})`; dirt.fillRect(random() * W, random() * H, 1 + random() * 1.6, 1 + random() * 1.6); }
     };
+    const slabPhoto = new Image();
+    slabPhoto.onload = () => compose();
+    slabPhoto.src = '/journey/surfaces/concrete.webp';
     const compose = () => {
-      view.fillStyle = '#e2ded2';
+      view.fillStyle = '#cfcbc0';
       view.fillRect(0, 0, W, H);
-      view.strokeStyle = '#a9a598'; view.lineWidth = 2;
-      for (let y = 0; y <= H; y += 32) { view.beginPath(); view.moveTo(0, y); view.lineTo(W, y); view.stroke(); }
+      if (slabPhoto.complete && slabPhoto.naturalWidth) { view.save(); view.globalAlpha = 0.75; for (let y = 0; y < H; y += 256) for (let x = 0; x < W; x += 256) view.drawImage(slabPhoto, x, y, 256, 256); view.restore(); }
       view.drawImage(grime, 0, 0);
+      // Expansion joints stay dark, washed or not.
+      view.fillStyle = 'rgba(38,35,30,0.85)';
+      [1 / 3, 2 / 3].forEach((y) => view.fillRect(0, y * H - 2, W, 4));
+      view.fillRect(W / 2 - 2, 0, 4, H);
       texture.needsUpdate = true;
     };
     const texture = new THREE.CanvasTexture(display);
+    texture.anisotropy = 8;
+    const slabNormals = picture('surfaces/concrete-n', false).clone(); slabNormals.repeat.set(3, 5);
     texture.colorSpace = THREE.SRGBColorSpace;
     soil();
-    const slab = new THREE.Mesh(new THREE.PlaneGeometry(4, 7), new THREE.MeshStandardMaterial({ map: texture, roughness: 0.9 }));
+    const slab = new THREE.Mesh(new THREE.PlaneGeometry(4, 7), new THREE.MeshStandardMaterial({ map: texture, normalMap: slabNormals, roughness: 0.88 }));
     slab.rotation.x = -Math.PI / 2;
     slab.position.set(2.2, 0.1, 7.5);
     slab.receiveShadow = true;
@@ -329,16 +334,36 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
         compose();
       }
     };
+    // The rig: a tandem-frame utility trailer with a water tank, an engine-driven washer, a hose
+    // reel and the company's name along its boards. Its tongue is +z.
     const trailer = new THREE.Group();
-    trailer.add(box(2.2, 1.3, 3.4, '#e9e4d8', 0, 1.15));
-    trailer.add(box(1.2, 0.9, 1, '#2b2c31', 0, 2.25, -0.8));
-    const lettering = material('#ffffff', { map: signTexture('Chinook Clean', { board: '#e9e4d8', ink: '#b8281f' }, [768, 224]), roughness: 0.6 });
-    [-1, 1].forEach((side) => { const plate = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.875), lettering); plate.position.set(side * 1.11, 1.2, 0); plate.rotation.y = (side * Math.PI) / 2; trailer.add(plate); });
-    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.5, 18), material('#d8342c'));
-    reel.rotation.z = Math.PI / 2;
-    reel.position.set(0, 2.1, 0.9);
-    trailer.add(reel);
-    [-1.2, 1.2].forEach((x) => { const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.25, 14), material('#1e1f23')); wheel.rotation.z = Math.PI / 2; wheel.position.set(x, 0.4, 0); trailer.add(wheel); });
+    const frame = material('#1d1f24', { roughness: 0.45, metalness: 0.55 }); const steel = material('#a9adb2', { roughness: 0.32, metalness: 0.85 });
+    const red = material('#b8281f', { roughness: 0.38 }); const rubber = material('#141416', { roughness: 0.92 });
+    trailer.add(box(1.9, 0.07, 3.3, '#6b5640', 0, 0.66), box(2.0, 0.12, 0.08, frame, 0, 0.62, 1.68), box(2.0, 0.12, 0.08, frame, 0, 0.62, -1.68));
+    const lettering = material('#ffffff', { map: signTexture('Chinook Clean', { board: '#e9e4d8', ink: '#b8281f' }, [1024, 176]), roughness: 0.5 });
+    [-1, 1].forEach((side) => {
+      trailer.add(box(0.05, 0.52, 3.36, '#e9e4d8', side * 0.98, 0.93), box(0.07, 0.06, 3.42, frame, side * 0.98, 1.21));
+      const plate = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 0.5), lettering); plate.position.set(side * 1.008, 0.93, 0); plate.rotation.y = (side * Math.PI) / 2; trailer.add(plate);
+      // Wheel, hub and mudguard.
+      ([[0.36, 0.22, rubber], [0.2, 0.235, steel], [0.06, 0.26, frame]] as const).forEach(([r, w, m]) => { const wheel = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 28), m); wheel.rotation.z = Math.PI / 2; wheel.position.set(side * 1.16, 0.36, -0.1); wheel.castShadow = true; trailer.add(wheel); });
+      const guard = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.3, 24, 1, true, Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color: '#1d1f24', roughness: 0.4, metalness: 0.5, side: THREE.DoubleSide })); guard.rotation.set(0, 0, Math.PI / 2); guard.position.set(side * 1.17, 0.4, -0.1); guard.castShadow = true; trailer.add(guard);
+      trailer.add(box(0.16, 0.1, 0.03, material('#a01f1a', { emissive: '#ff2a1c', emissiveIntensity: 0.7, roughness: 0.3 }), side * 0.84, 0.62, -1.73));
+      const beam = box(0.07, 0.09, 1.35, frame, side * 0.36, 0.56, 2.2); beam.rotation.y = -side * 0.5; trailer.add(beam);
+    });
+    trailer.add(box(0.12, 0.12, 0.5, frame, 0, 0.56, 2.95)); const jack = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.75, 10), steel); jack.position.set(0.16, 0.42, 2.7); trailer.add(jack);
+    // The tank: moulded white plastic with a ribbed belt and a screw lid.
+    const tank = new THREE.Mesh(new RoundedBoxGeometry(1.45, 1.0, 1.25, 5, 0.16), material('#dfe5e6', { roughness: 0.35 })); tank.position.set(0, 1.2, -0.85); tank.castShadow = tank.receiveShadow = true; trailer.add(tank);
+    [-0.25, 0.1].forEach((y) => trailer.add(box(1.49, 0.05, 1.29, steel, 0, 1.2 + y, -0.85)));
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.1, 24), frame); lid.position.set(0, 1.74, -0.85); trailer.add(lid);
+    // The washer: engine, exhaust, pump and frame rails.
+    trailer.add(box(0.7, 0.42, 0.6, frame, -0.45, 0.92, 0.45), box(0.42, 0.24, 0.4, red, -0.45, 1.24, 0.42), box(0.2, 0.2, 0.32, steel, -0.02, 0.86, 0.45));
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.3, 12), steel); pipe.position.set(-0.68, 1.3, 0.62); trailer.add(pipe);
+    // The reel, wound with hose.
+    const drum = (r: number, w: number, m: THREE.Material, x = 0) => { const part = new THREE.Mesh(new THREE.CylinderGeometry(r, r, w, 32), m); part.rotation.z = Math.PI / 2; part.position.set(0.4 + x, 1.16, 1.15); part.castShadow = true; trailer.add(part); };
+    drum(0.17, 0.5, steel); drum(0.4, 0.03, red, -0.27); drum(0.4, 0.03, red, 0.27);
+    for (let coil = 0; coil < 9; coil += 1) { const hose = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.032, 8, 36), rubber); hose.rotation.y = Math.PI / 2; hose.position.set(0.4 - 0.22 + coil * 0.055, 1.16, 1.15); hose.castShadow = true; trailer.add(hose); }
+    [-0.33, 0.33].forEach((x) => trailer.add(box(0.05, 0.5, 0.08, frame, 0.4 + x, 0.93, 1.15)));
+    mergeStatic(trailer);
     trailer.position.set(-1.6, 0, 9.5);
     trailer.rotation.y = 0.35;
     chinook.add(trailer);
@@ -743,10 +768,12 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
 
   return {
     flats,
+    shrubs,
     interactions,
     tick(time: number, dt: number) { always.forEach((run) => run(time, dt)); },
     update(lamps: number) {
-      windowGlow.emissiveIntensity = 0.05 + lamps * 1.6;
+      windowGlass.emissiveIntensity = 0.04 + lamps * 1.5;
+      porchLamp.emissiveIntensity = 0.1 + lamps * 5;
     }
   };
 }

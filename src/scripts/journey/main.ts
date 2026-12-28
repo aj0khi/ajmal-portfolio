@@ -41,11 +41,24 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   const room = new RoomEnvironment();
   const environment = pmrem.fromScene(room, 0.04).texture;
   room.dispose();
-  pmrem.dispose();
   const [earthScene, , moonScene] = director.scenes;
-  earthScene.environment = moonScene.environment = environment;
-  earthScene.environmentIntensity = 0.3;
+  moonScene.environment = environment;
   moonScene.environmentIntensity = 0.08;
+  // On the ground everything is lit by, and reflects, the sky it stands under: the dome is
+  // photographed into an environment map, and again whenever the time of day has moved on.
+  let skyLight: THREE.WebGLRenderTarget | undefined;
+  let litAt = { time: -1, up: -1, now: -Infinity };
+  const relight = (now: number) => {
+    const { time, up } = director.sky.state;
+    const moved = Math.abs(time - litAt.time) + Math.abs(up - litAt.up);
+    if (moved < 0.02 || (moved < 0.25 && now - litAt.now < 180)) return;
+    const next = pmrem.fromScene(director.sky.lightbox, 0, 1, 2500);
+    earthScene.environment = next.texture;
+    skyLight?.dispose();
+    skyLight = next;
+    litAt = { time, up, now };
+  };
+  earthScene.environment = environment; // until the first frame; also what the shaders compile with
   const scroll = createScroll(track, reducedMotion.matches);
   // No driving off until the loading screen lifts.
   if (loader) { scroll.pause(true); loader.whenReady(() => scroll.pause(false)); }
@@ -91,6 +104,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     }
     if (settings.post && !post) post = createPost(renderer);
     if (!settings.post && post) { post.dispose(); post = null; }
+    director.meadow.visible = tier > 0;
     root.dataset.quality = tierNames[tier];
     resize();
   };
@@ -173,6 +187,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
       camera.rotateY((sway.x * 0.7) / 18);
       camera.rotateX((-sway.y * 0.4) / 18);
     }
+    if (ready && out.scene === earthScene) relight(now);
     const card = ui.update(out.flash, out.km);
     // Make room for the card without re-aiming the camera: shift the projection itself,
     // right on wide screens (card on the left), up on tall ones (card along the bottom), by
@@ -201,7 +216,8 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
         if (Math.abs(subject.z) < 1) target = (THREE.MathUtils.clamp((subject.y + 1) / 2, 0.1, 0.9) + 0.5) / 2;
       }
       focus += (target - focus) * (1 - Math.exp(-dt * 6));
-      post.render(out.scene, camera, out.look, out.tilt, focus);
+      // A trace of the tilt-shift only: at full strength it makes the world look like a model.
+      post.render(out.scene, camera, out.look, out.tilt * 0.3, focus);
     } else renderer.render(out.scene, camera);
   };
 

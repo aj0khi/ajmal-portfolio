@@ -116,8 +116,13 @@ export function createLand(flats: Flat[], ridges: Ridge[], board: { centre: THRE
     if (mask <= 0) return 0;
     const weights = biomeWeights(metres);
     const amplitude = weights.reduce((sum, w, i) => sum + w * biomes[i].amplitude, 0);
-    let h = (fbm(x * 0.011 + 3, z * 0.011 + 7, 4) - 0.3) * amplitude * 1.6 + fbm(x * 0.05, z * 0.05, 2) * 5;
-    for (const ridge of ridges) h += ridge.height * Math.exp(-((Math.hypot(x - ridge.at.x, z - ridge.at.z) / ridge.radius) ** 2));
+    let h = (fbm(x * 0.011 + 3, z * 0.011 + 7, 4) - 0.3) * amplitude * 1.6 + fbm(x * 0.05, z * 0.05, 2) * 5 + (fbm(x * 0.16, z * 0.16, 3) - 0.45) * 1.6;
+    // Ridges carry gullies and shoulders: noise bends their outline and cuts into their flanks.
+    if (ridges.length) {
+      const bendX = (fbm(x * 0.03 + 60, z * 0.03, 3) - 0.45) * 34; const bendZ = (fbm(x * 0.03, z * 0.03 + 60, 3) - 0.45) * 34;
+      const cut = 0.62 + 0.75 * (1 - Math.abs(fbm(x * 0.045 + 21, z * 0.045 + 5, 3) * 2 - 1)) ** 2;
+      for (const ridge of ridges) h += ridge.height * cut * Math.exp(-((Math.hypot(x + bendX - ridge.at.x, z + bendZ - ridge.at.z) / ridge.radius) ** 2));
+    }
     // Badlands: the hills step into flat-topped terraces, like the coulees east of Calgary.
     const badlands = weights[3];
     if (badlands > 0 && h > 0) h = h * (1 - badlands) + (Math.floor(h / 7) * 7 + (h % 7) * 0.25) * badlands;

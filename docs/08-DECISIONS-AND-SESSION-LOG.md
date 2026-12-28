@@ -199,3 +199,15 @@
 - **Black flashes fixed:** at the exact centre of Earth the atmosphere shader could take `pow()` of a slightly negative number; bloom spread that one bad pixel into a black frame. The input is clamped, and 67 positions across the journey now render with no invalid pixels.
 - **Cost:** measured on software rendering (no GPU, the worst case) at medium quality, frames take about 5 to 10% longer on Earth stops and 25 to 35% longer on the Moon; loading time is unchanged. Not yet measured on a real phone.
 - All stop photographs and posters re-shot.
+
+## 2026-12-28 — Change of direction: realistic, not low-poly
+
+Ajmal asked for the journey to look super realistic and said phone performance is not a priority. This replaces the low-poly rule the first pass was built under. The driveway was rebuilt first; the parts it shares with the rest of the road carry through to every stop on Earth.
+
+- **Trees** (`world/foliage.ts`): trunks hung with photographed branches, wind, and flat pictures beyond about 28 m from the road (`scripts/bake-trees.mjs` makes them). Shrubs and real grass blades line the road.
+- **Ground and road** (`world/ground.ts`, `world/surfaces.ts`): photographic PBR surfaces with normal maps on a finer, smooth mesh. The asphalt has cracks, patches, worn paint and, before dawn, damp stretches that reflect the lamps.
+- **Houses** (`world/house.ts`): lap siding, shingles, gutters, framed windows onto lit rooms, porch, panelled garage door, mailbox.
+- **Light:** the ground scenes are lit by an environment map made from their own sky, renewed as the time of day moves. Noise-based clouds, real light from the three nearest street lamps, and the tilt-shift cut to a trace, because it made the world look like a model.
+- **Also:** a proper wash trailer and weathered drive at Chinook Clean, new river surface, new Rockies, gentler hills.
+- **Cost:** about 5 MB more to download. On software rendering at medium quality, frames take two to four times as long on Earth. Not measured on a real GPU or phone. The low tier leaves out the grass.
+- **Still stylised:** downtown towers, the library and lab, the Saddledome, the Mars yard's hoodoos, the garage, the rocket.

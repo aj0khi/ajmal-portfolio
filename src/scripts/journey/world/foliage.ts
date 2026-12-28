@@ -1,0 +1,275 @@
+// Trees, shrubs and grass. A tree is a barked trunk hung with photographs of real branches
+// (EZ-Tree's, see CREDITS.md): thousands near the road are full meshes in stretches that are
+// drawn only while in view; the ones further off are single pictures that turn to the camera.
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { seeded } from '../util';
+import { picture } from './surfaces';
+
+const wind = { value: 0 };
+export const setWind = (time: number) => { wind.value = time % 3600; };
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+// Collects quads: each a branch photograph growing from `root` along `along`.
+function cards() {
+  const position: number[] = []; const normal: number[] = []; const uv: number[] = []; const color: number[] = []; const index: number[] = [];
+  const side = new THREE.Vector3(); const face = new THREE.Vector3(); const p = new THREE.Vector3(); const n = new THREE.Vector3();
+  return {
+    add(root: THREE.Vector3, along: THREE.Vector3, length: number, width: number, roll: number, sag: number, light: (p: THREE.Vector3, n: THREE.Vector3) => number) {
+      side.crossVectors(along, UP);
+      if (side.lengthSq() < 1e-4) side.set(1, 0, 0);
+      side.normalize().applyAxisAngle(along, roll);
+      face.crossVectors(side, along).normalize();
+      const base = position.length / 3;
+      for (let s = 0; s <= 2; s += 1) for (const e of [-0.5, 0.5]) {
+        const t = s / 2;
+        p.copy(root).addScaledVector(along, t * length).addScaledVector(side, e * width);
+        p.y -= sag * t * t * length;
+        const shade = light(p, n);
+        position.push(p.x, p.y, p.z); normal.push(n.x, n.y, n.z); uv.push(e + 0.5, t); color.push(shade, shade, shade);
+      }
+      index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4, base + 3, base + 5, base + 4);
+    },
+    build() {
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+      geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+      geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+      geometry.setIndex(index);
+      return geometry;
+    }
+  };
+}
+
+// A white spruce, 9 m: whorls of drooping boughs, wide at the skirt, lifting toward the tip.
+export const SPRUCE_HEIGHT = 9;
+export function spruceGeometry(seed: number) {
+  const random = seeded(seed);
+  const leaves = cards();
+  const reach = (y: number) => 2.05 * Math.max(0, 1 - y / SPRUCE_HEIGHT) ** 0.82 + 0.12;
+  const light = (p: THREE.Vector3, n: THREE.Vector3) => {
+    const out = Math.hypot(p.x, p.z);
+    n.set(p.x, 0.35 + out * 0.45, p.z).normalize();
+    return 0.3 + 0.7 * Math.min(1, out / reach(Math.max(0, p.y))) ** 1.3;
+  };
+  const along = new THREE.Vector3(); const root = new THREE.Vector3(); const spur = new THREE.Vector3();
+  for (let y = 0.55, whorl = 0; y < SPRUCE_HEIGHT - 0.35; whorl += 1) {
+    const t = y / SPRUCE_HEIGHT; const r = reach(y);
+    const count = t > 0.85 ? 4 : t > 0.5 ? 6 : 8;
+    const turn = random() * 6.3;
+    for (let k = 0; k < count; k += 1) {
+      const a = turn + ((k + (random() - 0.5) * 0.7) / count) * Math.PI * 2;
+      const length = r * (0.78 + random() * 0.4);
+      const lift = -0.32 + t * 0.95 + (random() - 0.5) * 0.22;
+      along.set(Math.cos(a) * Math.cos(lift), Math.sin(lift), Math.sin(a) * Math.cos(lift));
+      const size = Math.min(1.15, 0.5 + length * 0.5);
+      // The bough's end, then shorter sprays along it to either side.
+      root.set(0, y + (random() - 0.5) * 0.14, 0).addScaledVector(along, Math.max(0, length - size));
+      leaves.add(root, along, size, size * 0.86, (random() - 0.5) * 0.7, 0.12, light);
+      leaves.add(root, along, size * 0.92, size * 0.7, 1.15 + (random() - 0.5) * 0.6, 0.12, light);
+      for (let d = length - size * 1.05; d > 0.12; d -= 0.42) {
+        for (const s of [-1, 1]) {
+          spur.copy(along).applyAxisAngle(UP, s * (0.6 + random() * 0.35));
+          root.set(0, y, 0).addScaledVector(along, d);
+          leaves.add(root, spur, 0.72 * size + 0.12, 0.62 * size, s * 0.35 + (random() - 0.5) * 0.5, 0.18, light);
+        }
+      }
+    }
+    y += 0.44 - t * 0.2;
+  }
+  // The leader.
+  for (let k = 0; k < 3; k += 1) leaves.add(root.set(0, SPRUCE_HEIGHT - 0.75, 0), along.set(0.02, 1, 0.01).normalize(), 0.9, 0.5, k * 1.05, 0, light);
+  const trunk = new THREE.CylinderGeometry(0.03, 0.19, SPRUCE_HEIGHT - 0.4, 8, 4, true).translate(0, SPRUCE_HEIGHT / 2 - 0.25, 0);
+  scaleUv(trunk, 1, 7);
+  return { leaves: leaves.build(), trunk };
+}
+
+// A broad, round-headed street tree, 7 m: forked limbs inside a shell of leafy sprays.
+export const BROAD_HEIGHT = 7;
+export function broadGeometry(seed: number) {
+  const random = seeded(seed);
+  const leaves = cards();
+  const centre = new THREE.Vector3(0, 4.5, 0);
+  const lumps = Array.from({ length: 9 }, (_, i) => {
+    const a = i * 2.4; const y = (i / 8) * 2 - 1; const r = Math.sqrt(1 - y * y * 0.85);
+    return { at: new THREE.Vector3(Math.cos(a) * r * 1.35, y * 1.3, Math.sin(a) * r * 1.35).add(centre), r: 0.95 + random() * 0.45 };
+  });
+  const light = (p: THREE.Vector3, n: THREE.Vector3) => {
+    n.copy(p).sub(centre); const out = n.length();
+    n.normalize(); n.y += 0.25; n.normalize();
+    return (0.28 + 0.72 * Math.min(1, out / 2.5) ** 1.5) * (0.78 + 0.22 * Math.min(1, Math.max(0, (p.y - 2.6) / 3)));
+  };
+  const along = new THREE.Vector3(); const root = new THREE.Vector3();
+  lumps.forEach((lump) => {
+    for (let k = 0; k < 46; k += 1) {
+      const y = 1 - (2 * (k + 0.5)) / 46; const r = Math.sqrt(1 - y * y); const a = k * 2.39996 + random() * 0.6;
+      along.set(Math.cos(a) * r, y + 0.25, Math.sin(a) * r).normalize();
+      root.copy(lump.at).addScaledVector(along, lump.r * (0.35 + random() * 0.4));
+      const size = 0.72 + random() * 0.34;
+      leaves.add(root, along, size, size * 0.72, random() * 3.1, 0.2, light);
+    }
+  });
+  const limbs: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.13, 0.22, 2.9, 9, 3, true).translate(0, 1.45, 0)];
+  lumps.slice(1, 8).forEach((lump) => {
+    const from = new THREE.Vector3(0, 2.4 + random() * 0.8, 0); const to = lump.at; const span = to.clone().sub(from);
+    limbs.push(new THREE.CylinderGeometry(0.03, 0.09, span.length(), 6, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, span.clone().normalize())).translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2));
+  });
+  const trunk = mergeGeometries(limbs)!;
+  scaleUv(trunk, 1, 3);
+  return { leaves: leaves.build(), trunk };
+}
+
+function shrubGeometry(seed: number) {
+  const random = seeded(seed);
+  const leaves = cards();
+  const light = (p: THREE.Vector3, n: THREE.Vector3) => { n.set(p.x, Math.max(0.1, p.y - 0.1), p.z).normalize(); return 0.3 + 0.7 * Math.min(1, Math.hypot(p.x, p.y, p.z) / 0.8); };
+  const along = new THREE.Vector3(); const root = new THREE.Vector3();
+  for (let k = 0; k < 70; k += 1) {
+    const y = random(); const a = random() * 6.3; const r = Math.sqrt(1 - y * y);
+    along.set(Math.cos(a) * r, y + 0.15, Math.sin(a) * r).normalize();
+    leaves.add(root.copy(along).multiplyScalar(0.12 + random() * 0.3), along, 0.42 + random() * 0.16, 0.36, random() * 3, 0.1, light);
+  }
+  return leaves.build();
+}
+
+function scaleUv(geometry: THREE.BufferGeometry, u: number, v: number) {
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  for (let i = 0; i < uv.count; i += 1) uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v);
+}
+
+// Leaves are lit by the normal of the whole crown, not of each card, on both of its faces, so a
+// tree shades as one soft mass. A breath of wind moves the tips.
+export function leafMaterial(kind: 'spruce' | 'oak' | 'ash') {
+  const material = new THREE.MeshStandardMaterial({ map: picture(`foliage/${kind}`, true), vertexColors: true, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.78, envMapIntensity: 0.9 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float phase = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
+          float sway = position.y * position.y * 0.0011;
+          transformed.x += (sin(uWind * 0.9 + phase) * sway * 0.9) + sin(uWind * 2.7 + phase + position.z * 2.0 + position.y) * 0.012;
+          transformed.z += cos(uWind * 0.7 + phase) * sway * 0.6;
+        #endif`);
+    shader.fragmentShader = shader.fragmentShader
+      // Small mips average thin needles away; put their coverage back so far trees stay full.
+      .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= 1.0 + max(0.0, log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 1024.0)) * 0.28;')
+      .replace('#include <normal_fragment_begin>', 'float faceDirection = gl_FrontFacing ? 1.0 : -1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+  };
+  return material;
+}
+const barkMaterial = (kind: 'pine' | 'oak') => new THREE.MeshStandardMaterial({ map: picture(`foliage/bark-${kind}`, true), normalMap: picture(`foliage/bark-${kind}-n`, false), roughness: 0.95 });
+
+// A picture of a tree that turns to face the camera, shaded as if it were round.
+function farMaterial(kind: 'spruce' | 'broad') {
+  const material = new THREE.MeshStandardMaterial({ map: picture(`foliage/${kind}-far`, true), alphaTest: 0.4, alphaToCoverage: true, roughness: 0.9 });
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <beginnormal_vertex>', /* glsl */ `
+        vec3 stand = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        vec3 toEye = normalize(vec3(cameraPosition.x - stand.x, 0.0, cameraPosition.z - stand.z));
+        vec3 rightward = vec3(toEye.z, 0.0, -toEye.x);
+        vec3 objectNormal = vec3(0.0, 1.0, 0.0);`)
+      .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = (viewMatrix * vec4(normalize(rightward * position.x * 0.45 + toEye * 0.5 + vec3(0.0, 0.45, 0.0)), 0.0)).xyz;')
+      .replace('#include <project_vertex>', /* glsl */ `
+        float tall = length(instanceMatrix[1].xyz); float wide = length(instanceMatrix[0].xyz);
+        vec4 mvPosition = viewMatrix * vec4(stand + rightward * position.x * wide + vec3(0.0, position.y * tall, 0.0), 1.0);
+        gl_Position = projectionMatrix * mvPosition;`)
+      .replace('#include <worldpos_vertex>', '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = vec4(stand + rightward * position.x * wide + vec3(0.0, position.y * tall, 0.0), 1.0);\n#endif');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+  };
+  return material;
+}
+/** What the far pictures show, in metres: the frame scripts/bake-trees.mjs photographs. */
+export const FAR = { spruce: { width: 5.2, height: 9.4 }, broad: { width: 6, height: 7.2 } };
+
+export interface Planting { x: number; y: number; z: number; size: number; tall: number; turn: number; metres: number; near: boolean; tone: THREE.Color }
+
+export function plantTrees(scene: THREE.Scene, kind: 'spruce' | 'broad', plantings: Planting[]) {
+  const shapes = kind === 'spruce' ? [spruceGeometry(5), spruceGeometry(12)] : [broadGeometry(3), broadGeometry(8)];
+  const leaf = leafMaterial(kind === 'spruce' ? 'spruce' : 'oak'); const bark = barkMaterial(kind === 'spruce' ? 'pine' : 'oak');
+  const place = new THREE.Object3D();
+  const pose = (p: Planting) => { place.position.set(p.x, p.y - 0.12, p.z); place.rotation.set(0, p.turn, 0); place.scale.set(p.size, p.size * p.tall, p.size); place.updateMatrix(); return place.matrix; };
+  const STRETCH = 42; // metres of road to a batch
+  const batches = new Map<string, Planting[]>();
+  plantings.forEach((p, i) => {
+    const key = p.near ? `${Math.floor(p.metres / STRETCH)}/${i % 2}` : `far/${Math.floor(p.metres / (STRETCH * 3))}`;
+    const list = batches.get(key) ?? []; list.push(p); batches.set(key, list);
+  });
+  const picture2d = new THREE.PlaneGeometry(FAR[kind].width, FAR[kind].height).translate(0, FAR[kind].height / 2, 0);
+  const far = farMaterial(kind);
+  batches.forEach((list, key) => {
+    if (key.startsWith('far')) {
+      const mesh = new THREE.InstancedMesh(picture2d, far, list.length);
+      list.forEach((p, i) => { mesh.setMatrixAt(i, pose(p)); mesh.setColorAt(i, p.tone); });
+      mesh.computeBoundingSphere();
+      scene.add(mesh);
+      return;
+    }
+    const shape = shapes[Number(key.split('/')[1])];
+    const crowns = new THREE.InstancedMesh(shape.leaves, leaf, list.length);
+    const trunks = new THREE.InstancedMesh(shape.trunk, bark, list.length);
+    list.forEach((p, i) => { crowns.setMatrixAt(i, pose(p)); crowns.setColorAt(i, p.tone); trunks.setMatrixAt(i, place.matrix); });
+    crowns.castShadow = trunks.castShadow = crowns.receiveShadow = trunks.receiveShadow = true;
+    crowns.computeBoundingSphere(); trunks.computeBoundingSphere();
+    scene.add(crowns, trunks);
+  });
+}
+
+export function plantShrubs(scene: THREE.Scene, spots: THREE.Vector3[]) {
+  const random = seeded(77);
+  const mesh = new THREE.InstancedMesh(shrubGeometry(9), leafMaterial('ash'), spots.length);
+  const place = new THREE.Object3D(); const tone = new THREE.Color();
+  spots.forEach((spot, i) => {
+    place.position.copy(spot); place.rotation.y = random() * 6; place.scale.setScalar(0.75 + random() * 0.45); place.updateMatrix();
+    mesh.setMatrixAt(i, place.matrix); mesh.setColorAt(i, tone.setRGB(0.55, 0.62, 0.45).multiplyScalar(0.8 + random() * 0.3));
+  });
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.computeBoundingSphere();
+  scene.add(mesh);
+}
+
+export interface Tuft { x: number; y: number; z: number; size: number; tone: THREE.Color; metres: number }
+/** Real blades in the strip beside the road, in stretches that are drawn only while in view. */
+export function growGrass(scene: THREE.Scene, tufts: Tuft[]) {
+  const random = seeded(41);
+  const position: number[] = []; const normal: number[] = []; const color: number[] = []; const index: number[] = [];
+  for (let b = 0; b < 9; b += 1) {
+    const a = random() * 6.3; const r = Math.sqrt(random()) * 0.2; const h = 0.12 + random() * 0.17; const w = 0.009 + random() * 0.007;
+    const face = random() * 6.3; const lean = 0.03 + random() * 0.12; const x = Math.cos(a) * r; const z = Math.sin(a) * r;
+    const cx = Math.cos(face); const cz = Math.sin(face); const base = position.length / 3;
+    ([[0, 1, 0.34], [0.55, 0.8, 0.8], [1, 0, 1.25]] as const).forEach(([t, wide, tone]) => {
+      const bend = lean * t * t;
+      (t === 1 ? [0] : [-1, 1]).forEach((s) => { position.push(x + cx * w * wide * s - cz * bend, h * t, z + cz * w * wide * s + cx * bend); normal.push(-cz * 0.35, 1, cx * 0.35); color.push(tone, tone, tone); });
+    });
+    index.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
+  }
+  const blades = new THREE.BufferGeometry();
+  blades.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  blades.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
+  blades.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
+  blades.setIndex(index);
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uWind = wind;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat gust = sin(uWind * 1.6 + instanceMatrix[3].x * 0.6 + instanceMatrix[3].z * 0.4);\ntransformed.x += gust * position.y * position.y * 0.5;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+  };
+  const group = new THREE.Group();
+  const batches = new Map<number, Tuft[]>();
+  tufts.forEach((tuft) => { const key = Math.floor(tuft.metres / 16); const list = batches.get(key) ?? []; list.push(tuft); batches.set(key, list); });
+  const place = new THREE.Object3D();
+  batches.forEach((list) => {
+    const mesh = new THREE.InstancedMesh(blades, material, list.length);
+    list.forEach((t, i) => { place.position.set(t.x, t.y - 0.01, t.z); place.rotation.y = i * 2.4; place.scale.setScalar(t.size); place.updateMatrix(); mesh.setMatrixAt(i, place.matrix); mesh.setColorAt(i, t.tone); });
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    group.add(mesh);
+  });
+  scene.add(group);
+  return group;
+}

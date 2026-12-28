@@ -4,6 +4,7 @@
 // with a strip of clear amber sky under it, the weather Calgary is known for.
 import * as THREE from 'three';
 import { clamp, lerp, starField } from '../util';
+import { noiseGlsl } from './surfaces';
 
 interface Keyframe {
   top: string; horizon: string; ground: string; arch: string; archStrength: number;
@@ -14,7 +15,7 @@ interface Keyframe {
 // 0 pre-dawn on the street, 1 the Chinook arch at dawn, 2 morning on campus, 3 hard noon over
 // the badlands, 4 dusk at the pad.
 const keys: Keyframe[] = [
-  { top: '#070b18', horizon: '#2a2440', ground: '#0b0a10', arch: '#1a1c2c', archStrength: 0.5, sun: '#9aa6ff', sunIntensity: 1.1, sunElevation: 0.55, sunAzimuth: 2.6, hemiSky: '#5a6a9a', hemiGround: '#221a1c', hemi: 1.3, lamps: 1, stars: 1, fog: '#1b1a2b' },
+  { top: '#0a1836', horizon: '#6b5f86', ground: '#0c0d14', arch: '#1d2745', archStrength: 0.75, sun: '#9db4ee', sunIntensity: 1.7, sunElevation: 0.55, sunAzimuth: 2.6, hemiSky: '#8699cb', hemiGround: '#35302f', hemi: 2.6, lamps: 1, stars: 0.8, fog: '#39405f' },
   { top: '#2c4a7c', horizon: '#f6b46a', ground: '#3b3226', arch: '#353c55', archStrength: 1, sun: '#ffc98a', sunIntensity: 2.2, sunElevation: 0.12, sunAzimuth: 0.4, hemiSky: '#a9bde0', hemiGround: '#4a3a28', hemi: 0.95, lamps: 0.25, stars: 0.1, fog: '#b9917a' },
   { top: '#4a7cbd', horizon: '#f3d3a4', ground: '#3b3226', arch: '#5a6480', archStrength: 0.45, sun: '#ffe2bd', sunIntensity: 2.7, sunElevation: 0.45, sunAzimuth: 0.7, hemiSky: '#c4d6f0', hemiGround: '#4a3a28', hemi: 1.1, lamps: 0, stars: 0, fog: '#cbbfa8' },
   { top: '#3f78c4', horizon: '#e9e2cf', ground: '#4a3a2a', arch: '#7a8298', archStrength: 0.15, sun: '#fff4e2', sunIntensity: 3.2, sunElevation: 1.05, sunAzimuth: -0.6, hemiSky: '#d2def0', hemiGround: '#5a4030', hemi: 1.2, lamps: 0, stars: 0, fog: '#d8c8ae' },
@@ -45,15 +46,22 @@ export function createSky(scene: THREE.Scene) {
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uArch; uniform float uArchStrength;
         uniform vec3 uSunDir; uniform vec3 uSunColor;
         varying vec3 vDir;
+        ${noiseGlsl}
         void main() {
           vec3 dir = normalize(vDir);
           float h = dir.y;
           vec3 color = mix(uHorizon, uTop, smoothstep(0.0, 0.6, h));
           color = mix(color, uGround, smoothstep(0.0, -0.2, h));
           // The arch: a lid of cloud from about 9 to 40 degrees up, ragged along its lower edge.
-          float ragged = sin(dir.x * 9.0 + sin(dir.z * 6.0) * 2.0) * 0.025 + sin(dir.z * 23.0 + dir.x * 4.0) * 0.012;
-          float lid = smoothstep(0.15 + ragged, 0.24 + ragged, h) * (1.0 - smoothstep(0.42, 0.7, h));
-          color = mix(color, uArch, lid * uArchStrength);
+          // Noise on a flat ceiling seen in perspective: streaks near the horizon, billows above.
+          vec2 deck = dir.xz / (max(h, 0.0) + 0.12);
+          float cloud = fbm2(deck * vec2(0.75, 1.5) + 3.0);
+          float wisp = fbm2(deck * vec2(2.1, 3.6) + cloud * 1.8);
+          float ragged = (cloud - 0.5) * 0.3 + (wisp - 0.5) * 0.1;
+          float lid = smoothstep(0.1, 0.27, h + ragged) * (1.0 - smoothstep(0.34, 0.78, h - ragged * 1.6)) * smoothstep(0.02, 0.1, h);
+          // The lid's underside catches the light of the clear strip below it.
+          vec3 billow = uArch * (0.7 + 0.75 * wisp) + uHorizon * smoothstep(0.42, 0.75, wisp) * (0.5 * exp(-max(h - 0.12, 0.0) * 5.0));
+          color = mix(color, billow, lid * uArchStrength);
           float sun = max(dot(dir, uSunDir), 0.0);
           color += uSunColor * (pow(sun, 6.0) * 0.28 + pow(sun, 900.0) * 2.0) * (1.0 - lid * uArchStrength * 0.8);
           gl_FragColor = vec4(color, 1.0);
@@ -90,7 +98,10 @@ export function createSky(scene: THREE.Scene) {
   scene.fog = new THREE.Fog(0x000000, 40, 280);
 
   const scratch = new THREE.Color();
-  const state = { lamps: 0 };
+  const state = { lamps: 0, time: 0, up: 0 };
+  // The dome alone, for photographing into an environment map (see main.ts).
+  const lightbox = new THREE.Scene();
+  lightbox.add(new THREE.Mesh(dome.geometry, dome.material));
   // Clouds take the colour of the light: lilac before dawn, gold in the morning, pink at dusk.
   const cloudTint = new THREE.Color();
 
@@ -116,7 +127,8 @@ export function createSky(scene: THREE.Scene) {
     sun.target.position.copy(focus);
     hemi.color.set(a.hemiSky).lerp(scratch.set(b.hemiSky), t);
     hemi.groundColor.set(a.hemiGround).lerp(scratch.set(b.hemiGround), t);
-    hemi.intensity = lerp(a.hemi, b.hemi, t);
+    // Most of the sky's light now arrives through the environment map made from this dome.
+    hemi.intensity = lerp(a.hemi, b.hemi, t) * 0.5;
 
     const fog = scene.fog as THREE.Fog;
     mixColor(a.fog, b.fog, t, fog.color).lerp(scratch.set(space.fog), up);
@@ -124,11 +136,12 @@ export function createSky(scene: THREE.Scene) {
     fog.far = 280 + up * 3200;
     (stars.material as THREE.PointsMaterial).opacity = Math.max(lerp(a.stars, b.stars, t), up);
     state.lamps = lerp(a.lamps, b.lamps, t);
+    state.time = time; state.up = up;
     cloudTint.copy(uniforms.uHorizon.value).lerp(scratch.set('#ffffff'), 0.45 + up * 0.4);
 
     dome.position.copy(eye);
     stars.position.copy(eye);
   };
 
-  return { update, state, cloudTint, horizon: uniforms.uHorizon.value };
+  return { update, state, lightbox, cloudTint, horizon: uniforms.uHorizon.value };
 }

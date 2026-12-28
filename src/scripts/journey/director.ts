@@ -304,5 +304,5 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     else earth.control(id, key, value);
   };
 
-  return { frame, control, smoke, dust, rover, scenes: [earth.scene, space.scene, moon.scene] };
+  return { frame, control, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
 }

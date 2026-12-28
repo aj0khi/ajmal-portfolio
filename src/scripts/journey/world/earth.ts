@@ -6,9 +6,11 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { flight, type StopId } from '../../../data/journey';
 import { cloudPuffs, fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
 import { peaceBridge } from './calgary';
-import { groundMaterial } from './ground';
+import { growGrass, plantShrubs, plantTrees, setWind, type Planting, type Tuft } from './foliage';
+import { groundMaterial, roadMaterial, shoulderMaterial, wornPaint } from './ground';
 import { biomes, biomeWeights, createLand, earthRoad, river, ROAD_WIDTH, type Ridge } from './route';
-import { asphalt as asphaltTexture, concrete, gravel, groundDetail, ripples } from './textures';
+import { picture } from './surfaces';
+import { concrete, groundDetail, sandstone } from './textures';
 import { buildSites } from './sites';
 import { createSky } from './sky';
 
@@ -20,6 +22,7 @@ export function createEarth(still: boolean) {
   const scene = new THREE.Scene();
   const road = earthRoad;
   const sites = buildSites(scene, still);
+  const sitesOnly = [...scene.children];
 
   // The pad sits past the end of the road.
   const end = road.frameAt(1);
@@ -40,11 +43,11 @@ export function createEarth(still: boolean) {
     return [from - 2, to + 2];
   })();
   const ridge = (metres: number, side: number, radius: number, height: number): Ridge => ({ at: road.beside(metres, side), radius, height });
-  const ridges = [ridge(116, 46, 28, 55), ridge(400, 50, 30, 26), ridge(518, -44, 40, 70), ridge(602, 46, 36, 60), ridge(708, -40, 40, 66)];
+  const ridges = [ridge(116, 62, 46, 21), ridge(400, 56, 42, 15), ridge(518, -44, 40, 70), ridge(602, 46, 36, 60), ridge(708, -40, 40, 66)];
   const land = createLand(flats, ridges, BOARD);
 
-  // Terrain, flat-shaded so it reads as a hand-built model landscape.
-  const geometry = new THREE.PlaneGeometry(BOARD.width, BOARD.depth, 180, 230);
+  // Terrain: a smooth mesh, about 2.4 m to a cell.
+  const geometry = new THREE.PlaneGeometry(BOARD.width, BOARD.depth, 300, 384);
   geometry.rotateX(-Math.PI / 2);
   geometry.translate(BOARD.centre.x, 0, BOARD.centre.z);
   const position = geometry.attributes.position as THREE.BufferAttribute;
@@ -89,7 +92,7 @@ export function createEarth(still: boolean) {
   scene.add(outer);
 
   // The road: an asphalt ribbon with a dashed centre line, each built as one mesh.
-  const ribbon = (width: number, y: number, ranges: [number, number][], steps: number, offset = 0) => {
+  const ribbon = (width: number, y: number, ranges: [number, number][], steps: number, offset = 0, tiles = 2) => {
     const vertices: number[] = []; const uvs: number[] = []; const indices: number[] = []; const frame = road.frameAt(0);
     ranges.forEach(([from, to]) => {
       const base = vertices.length / 3;
@@ -101,7 +104,7 @@ export function createEarth(still: boolean) {
         vertices.push(p.x + right.x * a, y, p.z + right.z * a, p.x + right.x * b, y, p.z + right.z * b);
         // Texture coordinates in road widths, so the asphalt never stretches along the bends.
         const v = (t * road.length) / width;
-        uvs.push(0, v, 1, v);
+        uvs.push(0, v * tiles, tiles, v * tiles);
         if (s < steps) { const a = base + s * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
       }
     });
@@ -112,20 +115,20 @@ export function createEarth(still: boolean) {
     built.computeVertexNormals();
     return built;
   };
-  const asphalt = new THREE.Mesh(ribbon(ROAD_WIDTH, 0.04, [[0, 1]], 900), new THREE.MeshStandardMaterial({ map: asphaltTexture(), roughness: 0.92 }));
+  const tarmac = roadMaterial();
+  const asphalt = new THREE.Mesh(ribbon(ROAD_WIDTH, 0.04, [[0, 1]], 900), tarmac.material);
   asphalt.receiveShadow = true;
   const dashLength = 3 / road.length; const dashGap = 9 / road.length;
   const dashes: [number, number][] = [];
   for (let t = 0; t < 1; t += dashLength + dashGap) dashes.push([t, Math.min(1, t + dashLength)]);
-  const paint = new THREE.Mesh(ribbon(0.15, 0.06, dashes, 2), new THREE.MeshStandardMaterial({ color: '#e8dcb8', roughness: 0.7 }));
+  const paint = new THREE.Mesh(ribbon(0.15, 0.06, dashes, 2), wornPaint('#d9cfae'));
   // Solid edge lines, and gravel shoulders where the road runs on land (not over the bridge).
   const edgeLines = [-1, 1].map((side) => new THREE.Mesh(ribbon(0.12, 0.055, [[0, 1]], 900, side * (ROAD_WIDTH / 2 - 0.25)), paint.material));
   const onLand: [number, number][] = [[0, road.u(span[0])], [road.u(span[1]), 1]];
-  const stones = gravel();
-  stones.repeat.set(1, 1);
-  const shoulderMaterial = new THREE.MeshStandardMaterial({ map: stones, roughness: 1 });
+  const verge = shoulderMaterial();
   const shoulders = [-1, 1].map((side) => {
-    const shoulder = new THREE.Mesh(ribbon(1.1, 0.025, onLand, 900, side * (ROAD_WIDTH / 2 + 0.5)), shoulderMaterial);
+    const shoulder = new THREE.Mesh(ribbon(2.2, 0.02, onLand, 900, side * (ROAD_WIDTH / 2 + 0.35), 1), verge);
+    shoulder.renderOrder = -1;
     shoulder.receiveShadow = true;
     return shoulder;
   });
@@ -133,9 +136,17 @@ export function createEarth(still: boolean) {
 
   // The Bow: glacier-green water in its channel, sliding east, under a concrete road bridge,
   // with the Peace Bridge just downstream.
-  const flow = ripples();
-  flow.repeat.set(BOARD.width / 60, 1);
-  const water = new THREE.MeshStandardMaterial({ color: '#3f9d96', roughness: 0.24, metalness: 0.15, envMapIntensity: 2.2, bumpMap: flow, bumpScale: 0.8 });
+  const flow = picture('surfaces/water-n', false);
+  const water = new THREE.MeshStandardMaterial({ color: '#1c4a4a', roughness: 0.1, metalness: 0, envMapIntensity: 1.5, normalMap: flow, normalScale: new THREE.Vector2(0.55, 0.55) });
+  // Two drifting layers of the same ripples, so the pattern never settles into tiles.
+  const drift = { value: 0 };
+  water.onBeforeCompile = (shader) => {
+    shader.uniforms.uDrift = drift;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDrift;')
+      .replace('#include <normal_fragment_maps>', `vec2 ripple = (texture2D(normalMap, vNormalMapUv + vec2(uDrift, 0.0)).xy + texture2D(normalMap, vNormalMapUv * 0.37 + vec2(uDrift * 0.6, 0.3)).xy - 1.0) * normalScale;
+        ripple *= 1.0 - 0.96 * smoothstep(8.0, 75.0, length(vViewPosition));
+        normal = normalize(tbn * vec3(ripple, 1.0));`);
+  };
   {
     const vertices: number[] = []; const uvs: number[] = []; const indices: number[] = [];
     const half = river.width / 2 + 2;
@@ -145,7 +156,7 @@ export function createEarth(still: boolean) {
       const z = river.centre(x);
       const across = half * Math.sqrt(1 + river.slope(x) ** 2); // keep the width even through bends
       vertices.push(x, river.water, z - across, x, river.water, z + across);
-      uvs.push(i / steps, 0, i / steps, 1);
+      uvs.push(x / 7, (z - across) / 7, x / 7, (z + across) / 7);
       if (i < steps) { const a = i * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const surface = new THREE.BufferGeometry();
@@ -234,22 +245,47 @@ export function createEarth(still: boolean) {
   // Street lamps on the street and through campus, sodium-orange before dawn.
   const lampHead = new THREE.MeshStandardMaterial({ color: '#2b2b2b', emissive: '#ffb257', emissiveIntensity: 1 });
   const glowMaterial = new THREE.SpriteMaterial({ map: softDot(), color: '#ffb257', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const streetLamps = [...Array.from({ length: 6 }, (_, i) => 26 + i * 22), ...Array.from({ length: 6 }, (_, i) => 162 + i * 18), ...Array.from({ length: 8 }, (_, i) => 290 + i * 26)];
+  const streetLamps = [...[26, 58, 74, 92, 114, 136], ...Array.from({ length: 6 }, (_, i) => 162 + i * 18), ...Array.from({ length: 8 }, (_, i) => 290 + i * 26)];
   // Lamps alternate sides; none stands where the road is a bridge over the Bow.
   const lamps = streetLamps.map((metres, i) => ({ metres, side: i % 2 ? 1 : -1 })).filter(({ metres }) => metres < span[0] - 2 || metres > span[1] + 2);
-  const poles = new THREE.InstancedMesh(new THREE.BoxGeometry(0.16, 6, 0.16), new THREE.MeshStandardMaterial({ color: '#3a3a40', roughness: 0.6 }), lamps.length);
-  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.2, 0.4), lampHead, lamps.length);
+  // Davit poles: a tapered galvanised mast with an arm reaching over the road to a flat head.
+  const mast = (() => {
+    const bend = new THREE.CatmullRomCurve3([[0, 5.2, 0], [0.12, 5.85, 0], [0.55, 6.2, 0], [1.5, 6.32, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
+    const parts = [new THREE.CylinderGeometry(0.06, 0.1, 5.2, 12).translate(0, 2.6, 0), new THREE.TubeGeometry(bend, 14, 0.045, 8), new THREE.CylinderGeometry(0.17, 0.2, 0.35, 12).translate(0, 0.17, 0), new THREE.BoxGeometry(0.75, 0.1, 0.27).translate(1.75, 6.33, 0)];
+    return mergeGeometries(parts)!;
+  })();
+  const poles = new THREE.InstancedMesh(mast, new THREE.MeshStandardMaterial({ color: '#6b7076', roughness: 0.45, metalness: 0.7 }), lamps.length);
+  const heads = new THREE.InstancedMesh(new THREE.BoxGeometry(0.5, 0.03, 0.2), lampHead, lamps.length);
   poles.castShadow = true;
   const matrix = new THREE.Matrix4(); const quaternion = new THREE.Quaternion(); const scale = new THREE.Vector3(1, 1, 1);
+  const lampLight: THREE.Vector3[] = [];
   lamps.forEach(({ metres, side }, i) => {
-    const base = road.beside(metres, side * (ROAD_WIDTH / 2 + 1.2));
-    poles.setMatrixAt(i, matrix.compose(base.clone().setY(3), quaternion, scale));
-    heads.setMatrixAt(i, matrix.compose(base.clone().setY(6), quaternion, scale));
+    const base = road.beside(metres, side * (ROAD_WIDTH / 2 + 1.5));
+    const over = road.beside(metres, side * (ROAD_WIDTH / 2 - 0.3)).setY(6.26);
+    quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), over.clone().sub(base).setY(0).normalize());
+    poles.setMatrixAt(i, matrix.compose(base, quaternion, scale));
+    heads.setMatrixAt(i, matrix.compose(over, quaternion, scale));
+    lampLight.push(over);
     const glow = new THREE.Sprite(glowMaterial);
-    glow.position.copy(base).setY(6);
-    glow.scale.setScalar(4.5);
+    glow.position.copy(over);
+    glow.scale.setScalar(1.7);
     scene.add(glow);
   });
+  quaternion.identity();
+  // Real light from the lamps nearest the rover, faded in and out as it passes them.
+  const beams = Array.from({ length: 3 }, () => {
+    const beam = new THREE.SpotLight(0xffb566, 0, 26, 1.12, 0.85, 1.5);
+    scene.add(beam, beam.target);
+    return beam;
+  });
+  const lightLamps = (focus: THREE.Vector3, level: number) => {
+    const nearest = lampLight.map((at) => ({ at, away: Math.hypot(at.x - focus.x, at.z - focus.z) })).sort((p, q) => p.away - q.away);
+    beams.forEach((beam, i) => {
+      const { at, away } = nearest[i];
+      beam.position.copy(at); beam.target.position.set(at.x, 0, at.z); beam.target.updateMatrixWorld();
+      beam.intensity = level * 95 * (1 - smoothstep(30, 52, away));
+    });
+  };
   // Pools of sodium light on the road under each lamp, fading with them at dawn.
   const poolMaterial = new THREE.MeshBasicMaterial({ map: softDot(), color: '#ffb257', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(11, 11).rotateX(-Math.PI / 2), poolMaterial, lamps.length);
@@ -259,25 +295,29 @@ export function createEarth(still: boolean) {
   pools.renderOrder = 1;
   scene.add(poles, heads, pools);
   const porch = new THREE.PointLight(0xffc27a, 0, 18, 1.6);
-  porch.position.copy(road.beside(8, -12)).setY(3);
+  porch.position.copy(road.beside(8, -7.4)).setY(2.3);
   scene.add(porch);
 
-  // Spruce in the street and foothills, round trees on campus, sparse on the prairie, none in
-  // the badlands (rocks instead).
+  // Spruce in the street and foothills, broad street trees on campus, sparse on the prairie,
+  // none in the badlands (rocks instead). Those near the road are full trees; the rest pictures.
   const random = seeded(19);
-  // Spruce in three tiers of boughs, each narrower than the one below, inside the same 6 m.
-  const tiers = [[1.6, 3.2, -1.4], [1.25, 2.8, 0.2], [0.85, 2.4, 1.8]].map(([r, h, y]) => new THREE.ConeGeometry(r, h, 8).translate(0, y, 0));
-  const sprucePrism = mergeGeometries(tiers)!;
-  tiers.forEach((tier) => tier.dispose());
-  const spruce = new THREE.InstancedMesh(sprucePrism, new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 }), 1300);
-  const crowns = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(2.2, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', flatShading: true, roughness: 0.9 }), 260);
-  const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.2, 0.28, 1.6, 6), new THREE.MeshStandardMaterial({ color: '#4a3527', roughness: 1 }), 1560);
-  const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshStandardMaterial({ color: '#b26a42', flatShading: true, roughness: 1 }), 320);
-  spruce.castShadow = crowns.castShadow = rocks.castShadow = true;
+  const boulder = new THREE.IcosahedronGeometry(1, 2);
+  {
+    const points = boulder.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < points.count; i += 1) {
+      const x = points.getX(i); const y = points.getY(i); const z = points.getZ(i);
+      const size = 0.66 + fbm(x * 1.4 + 8, y * 1.4 + z * 2.1 + 8, 3) * 0.7;
+      points.setXYZ(i, x * size * 1.15, y * size * 0.8, z * size);
+    }
+    boulder.computeVertexNormals();
+  }
+  const rocks = new THREE.InstancedMesh(boulder, new THREE.MeshStandardMaterial({ color: '#a8683f', map: sandstone(), roughness: 1 }), 320);
+  rocks.castShadow = rocks.receiveShadow = true;
   const density = [0.45, 0.12, 0.35, 0, 0.12];
-  const counts = { spruce: 0, crowns: 0, trunks: 0, rocks: 0 };
-  const color = new THREE.Color(); const at = new THREE.Vector3(); const turn = new THREE.Euler();
-  for (let attempt = 0; attempt < 20000; attempt += 1) {
+  const LIMIT = { spruce: 4200, broad: 420 };
+  const spruce: Planting[] = []; const broad: Planting[] = []; let rockCount = 0;
+  const at = new THREE.Vector3(); const turn = new THREE.Euler();
+  for (let attempt = 0; attempt < 60000; attempt += 1) {
     const x = BOARD.centre.x + (random() - 0.5) * BOARD.width * 0.92;
     const z = BOARD.centre.z + (random() - 0.5) * BOARD.depth * 0.92;
     const { distance, metres } = road.nearest(x, z);
@@ -286,45 +326,84 @@ export function createEarth(still: boolean) {
     const y = land.heightAt(x, z);
     const s = 0.7 + random() * 0.9;
     if (weights[3] > 0.5) {
-      if (counts.rocks < rocks.count && random() < 0.25) {
+      if (rockCount < rocks.count && random() < 0.08) {
         quaternion.setFromEuler(turn.set(random(), random(), random()));
-        rocks.setMatrixAt(counts.rocks++, matrix.compose(at.set(x, y, z), quaternion, scale.setScalar(s * 1.4)));
+        rocks.setMatrixAt(rockCount++, matrix.compose(at.set(x, y, z), quaternion, scale.setScalar(s * 1.4)));
       }
       continue;
     }
-    const chance = weights.reduce((sum, w, b) => sum + w * density[b], 0);
+    // Trees gather in stands with clearings between, thicker on the slopes.
+    const stand = smoothstep(0.38, 0.6, fbm(x * 0.022 + 70, z * 0.022, 3) + Math.min(0.3, y * 0.022));
+    const chance = weights.reduce((sum, w, b) => sum + w * density[b], 0) * (0.12 + 1.1 * stand);
     if (random() > chance) continue;
     const round = weights[2] > 0.5;
-    if (round ? counts.crowns >= crowns.count : counts.spruce >= spruce.count) continue;
-    quaternion.identity();
-    trunks.setMatrixAt(counts.trunks++, matrix.compose(at.set(x, y + 0.8 * s, z), quaternion, scale.setScalar(s)));
-    if (round) {
-      crowns.setMatrixAt(counts.crowns, matrix.compose(at.set(x, y + 3.2 * s, z), quaternion, scale.setScalar(s)));
-      crowns.setColorAt(counts.crowns++, color.set('#4f7a3a').offsetHSL(0, 0, (random() - 0.5) * 0.1));
-    } else {
-      spruce.setMatrixAt(counts.spruce, matrix.compose(at.set(x, y + 4.4 * s, z), quaternion, scale.setScalar(s)));
-      spruce.setColorAt(counts.spruce++, color.set('#2f4a33').offsetHSL(0, 0, (random() - 0.5) * 0.08));
+    const list = round ? broad : spruce;
+    if (list.length >= LIMIT[round ? 'broad' : 'spruce']) continue;
+    const light = 0.75 + random() * 0.4;
+    list.push({
+      x, y, z, metres, near: distance < 28, turn: random() * 6.3, size: round ? s * 0.85 : s * 0.9, tall: 0.9 + random() * 0.3,
+      tone: round ? new THREE.Color(0.8 * light, 0.86 * light, 0.62 * light) : new THREE.Color(0.52 * light, 0.66 * light, 0.62 * light)
+    });
+  }
+  rocks.count = rockCount;
+  scene.add(rocks);
+  plantTrees(scene, 'spruce', spruce);
+  plantTrees(scene, 'broad', broad);
+  plantShrubs(scene, sites.shrubs);
+
+  // Grass blades in a strip on both sides of the road, thinning outward, wherever nothing is
+  // built: `built` marks every spot that has something lying or standing on the ground.
+  const built = footprint(sitesOnly);
+  const tufts: Tuft[] = [];
+  for (let metres = -14; metres < 505; metres += 0.0125) {
+    if (metres > span[0] - 6 && metres < span[1] + 6) continue;
+    for (const side of [-1, 1]) {
+      const out = 3.05 + random() ** 1.7 * 15;
+      // The road's own start is open ground, and the first camera stands in it.
+      const p = metres < 0 ? road.beside(0, (random() - 0.5) * 36, metres) : road.beside(metres, side * out, (random() - 0.5) * 1.2);
+      const near = road.nearest(p.x, p.z);
+      if (near.distance < 3 + random() * 0.5 || built(p.x, p.z)) continue;
+      const weights = biomeWeights(near.metres);
+      if (weights[3] > 0.4 || river.distance(p.x, p.z) < river.width / 2 + 5) continue;
+      const patch = fbm(p.x * 0.3 + 40, p.z * 0.3, 3);
+      if (patch < 0.34 && random() < 0.75) continue; // bare patches
+      const tone = new THREE.Color(0, 0, 0);
+      const dryness = Math.min(1, fbm(p.x * 0.03 + 9, p.z * 0.03, 3) + (random() - 0.4) * 0.5);
+      weights.forEach((w, b) => { if (w > 0) tone.add(mix.copy(grass[b]).lerp(dry[b], Math.max(0, dryness)).multiplyScalar(w)); });
+      tone.multiplyScalar(0.8 + random() * 0.55);
+      tufts.push({ x: p.x, y: land.heightAt(p.x, p.z), z: p.z, metres: near.metres, size: (0.65 + random() * 0.8) * (0.75 + patch * 0.7), tone });
     }
   }
-  spruce.count = counts.spruce; crowns.count = counts.crowns; trunks.count = counts.trunks; rocks.count = counts.rocks;
-  scene.add(spruce, crowns, trunks, rocks);
+  const meadow = growGrass(scene, tufts);
 
-  // The Rockies on the western horizon, hazed toward the sky colour so they sit far away.
-  const peaks = new THREE.Group();
-  const mountain = new THREE.MeshStandardMaterial({ color: '#5b6478', flatShading: true, roughness: 1, fog: false });
-  const snow = new THREE.MeshStandardMaterial({ color: '#e9edf2', flatShading: true, roughness: 1, fog: false });
-  for (let z = 200; z > -1000; z -= 46 + random() * 30) {
-    const height = 160 + random() * 220; const radius = 130 + random() * 90; const x = -760 - random() * 220;
-    const sides = 6 + Math.floor(random() * 3);
-    const peak = new THREE.Mesh(new THREE.ConeGeometry(radius, height, sides), mountain);
-    peak.position.set(x, height / 2 - 20, z);
-    peak.rotation.y = random() * Math.PI;
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.3, height * 0.3, sides), snow);
-    cap.position.set(x, height - 20 - height * 0.15 + 0.5, z);
-    cap.rotation.y = peak.rotation.y;
-    peaks.add(peak, cap);
+  // The Rockies on the western horizon: one ridged range, snow lying where it's high and not too
+  // steep, hazed toward the sky colour so it sits far away.
+  const haze = new THREE.Color();
+  const rangeMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 1, fog: false, envMapIntensity: 0.6 });
+  {
+    const range = new THREE.PlaneGeometry(520, 1500, 110, 320).rotateX(-Math.PI / 2).translate(-860, 0, -400);
+    const points = range.attributes.position as THREE.BufferAttribute;
+    const ridged = (x: number, z: number) => { let sum = 0; let amp = 0.55; let f = 0.0055; let carry = 1; for (let o = 0; o < 6; o += 1) { const n = 1 - Math.abs(fbm(x * f + 31 + o * 7, z * f + 11, 1) * 2 - 1); const v = n * n * amp * carry; sum += v; carry = Math.min(1, n * 1.4); amp *= 0.5; f *= 2.1; } return sum; };
+    for (let i = 0; i < points.count; i += 1) {
+      const x = points.getX(i); const z = points.getZ(i);
+      const across = 1 - Math.abs((x + 880) / 260) ** 2.2;
+      points.setY(i, Math.max(0, across) * (60 + ridged(x, z) * 390) - 24);
+    }
+    range.computeVertexNormals();
+    const normals = range.attributes.normal as THREE.BufferAttribute;
+    const shades = new Float32Array(points.count * 3); const stone = new THREE.Color('#5a606c'); const snow = new THREE.Color('#eef2f8'); const pine = new THREE.Color('#2e3a38'); const shade = new THREE.Color();
+    for (let i = 0; i < points.count; i += 1) {
+      const y = points.getY(i); const n = fbm(points.getX(i) * 0.05, points.getZ(i) * 0.05, 3);
+      shade.copy(pine).lerp(stone, smoothstep(55, 110, y + n * 40)).lerp(snow, smoothstep(120, 185, y + (n - 0.5) * 90) * smoothstep(0.42, 0.7, normals.getY(i) + (n - 0.5) * 0.3));
+      shades.set([shade.r, shade.g, shade.b], i * 3);
+    }
+    range.setAttribute('color', new THREE.BufferAttribute(shades, 3));
+    rangeMaterial.onBeforeCompile = (shader) => {
+      shader.uniforms.uHaze = { value: haze };
+      shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uHaze;').replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uHaze, 0.42);\n#include <opaque_fragment>');
+    };
+    scene.add(new THREE.Mesh(range, rangeMaterial));
   }
-  scene.add(peaks);
 
   // The cloud deck the rocket punches through. From the ground it's a high, thin layer.
   const clouds = new THREE.Group();
@@ -339,14 +418,13 @@ export function createEarth(still: boolean) {
   scene.add(clouds);
 
   const sky = createSky(scene);
-  const haze = new THREE.Color();
   // Each stop's live parts run while the rover is near, and once more as it leaves so they can
   // settle (the driveway regrimes, motors spin down).
   const wasActive = new Map<StopId, number>();
   return {
     scene,
     interact(time: number, dt: number, activity: (id: StopId) => number) {
-      if (!still) flow.offset.x = time * 0.02; // downstream
+      if (!still) { drift.value = (time * 0.03) % 1000; setWind(time); } // the river slides downstream
       sites.tick(time, dt);
       (Object.keys(sites.interactions) as StopId[]).forEach((id) => {
         const active = activity(id);
@@ -354,6 +432,9 @@ export function createEarth(still: boolean) {
         wasActive.set(id, active);
       });
     },
+    sky,
+    /** The grass blades, so the low tier can leave them out. */
+    meadow,
     control(id: StopId, key: string, value: number) { sites.interactions[id]?.control?.(key, value); },
     road,
     heightAt: land.heightAt,
@@ -362,15 +443,51 @@ export function createEarth(still: boolean) {
       sky.update(time, altitude, eye, focus);
       const lamps = sky.state.lamps;
       lampHead.emissiveIntensity = 0.2 + lamps * 2.4;
-      glowMaterial.opacity = lamps * 0.8;
-      poolMaterial.opacity = lamps * 0.32;
-      porch.intensity = lamps * 60;
+      glowMaterial.opacity = lamps * 0.55;
+      poolMaterial.opacity = lamps * 0.05;
+      porch.intensity = lamps * 9;
       flood.intensity = rocketLit * 300;
       sites.update(lamps);
       cloudMaterials.forEach((cloud) => cloud.color.copy(sky.cloudTint));
-      mountain.color.set('#59617a').lerp(haze.copy(sky.horizon), 0.45);
-      snow.color.set('#eef1f5').lerp(haze.copy(sky.horizon), 0.3);
+      haze.copy(sky.horizon);
+      tarmac.wet.value = Math.max(0, 1 - time * 1.1);
+      lightLamps(focus, lamps);
       return lamps;
     }
   };
+}
+
+// Marks, on a 40 cm grid, the ground covered by anything low in `objects` (drives, walls, pads),
+// triangle by triangle, and answers whether a spot is covered.
+function footprint(objects: THREE.Object3D[]) {
+  const CELL = 0.4; const columns = Math.ceil(BOARD.width / CELL); const rows = Math.ceil(BOARD.depth / CELL);
+  const left = BOARD.centre.x - BOARD.width / 2; const back = BOARD.centre.z - BOARD.depth / 2;
+  const cells = new Uint8Array(columns * rows);
+  const p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  objects.forEach((object) => {
+    object.updateMatrixWorld(true);
+    object.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh || (mesh as THREE.InstancedMesh).isInstancedMesh) return;
+      const position = mesh.geometry.attributes.position; const index = mesh.geometry.index;
+      const count = index ? index.count : position.count;
+      for (let i = 0; i + 2 < count; i += 3) {
+        p.forEach((v, k) => v.fromBufferAttribute(position, index ? index.getX(i + k) : i + k).applyMatrix4(mesh.matrixWorld));
+        if (Math.min(p[0].y, p[1].y, p[2].y) > 0.5) continue;
+        const x0 = Math.floor((Math.min(p[0].x, p[1].x, p[2].x) - left) / CELL); const x1 = Math.floor((Math.max(p[0].x, p[1].x, p[2].x) - left) / CELL);
+        const z0 = Math.floor((Math.min(p[0].z, p[1].z, p[2].z) - back) / CELL); const z1 = Math.floor((Math.max(p[0].z, p[1].z, p[2].z) - back) / CELL);
+        const area = (p[1].x - p[0].x) * (p[2].z - p[0].z) - (p[2].x - p[0].x) * (p[1].z - p[0].z);
+        for (let z = Math.max(0, z0); z <= Math.min(rows - 1, z1); z += 1) for (let x = Math.max(0, x0); x <= Math.min(columns - 1, x1); x += 1) {
+          if (Math.abs(area) > 0.02) {
+            const cx = left + (x + 0.5) * CELL; const cz = back + (z + 0.5) * CELL;
+            const u = ((p[1].x - cx) * (p[2].z - cz) - (p[2].x - cx) * (p[1].z - cz)) / area;
+            const v = ((p[2].x - cx) * (p[0].z - cz) - (p[0].x - cx) * (p[2].z - cz)) / area;
+            if (u < -0.15 || v < -0.15 || u + v > 1.15) continue;
+          }
+          cells[z * columns + x] = 1;
+        }
+      }
+    });
+  });
+  return (x: number, z: number) => cells[Math.floor((z - back) / CELL) * columns + Math.floor((x - left) / CELL)] === 1;
 }

@@ -219,6 +219,7 @@ html:has(dialog[open]) { overflow: hidden; }
    last card's scrim is still up and keeps the text side dark; `--arrive` (main.ts) fades the
    stop's own card and controls out as this scrolls up over them. */
 .gl .journey:not(.is-static) ~ .arrival { background: none; }
+.j-stage::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 9rem; pointer-events: none; background: linear-gradient(180deg, rgba(7, 9, 14, 0.62), rgba(7, 9, 14, 0)); }
 .j-stage::after { content: ''; position: absolute; inset: 0; opacity: var(--arrive, 0); background: linear-gradient(90deg, rgba(7, 9, 14, 0.6) 0%, rgba(7, 9, 14, 0.5) 34%, rgba(7, 9, 14, 0) 56%); }
 .gl .journey:not(.is-static) ~ .arrival :is(p, li, h3) { text-shadow: 0 1px 10px rgba(7, 9, 14, 0.9); }
 .j-bar-links, .gl .journey:not(.is-static) :is(.j-cards, .trip) { opacity: calc(1 - var(--arrive, 0) * 2.6); }
