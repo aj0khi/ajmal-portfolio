@@ -12,7 +12,7 @@ export const tierNames = ['low', 'medium', 'high'] as const;
 export interface TierSettings { pixelRatio: number; shadows: boolean; post: boolean }
 export const tiers: Record<Tier, TierSettings> = {
   0: { pixelRatio: 1, shadows: false, post: false },
-  1: { pixelRatio: 1.25, shadows: true, post: false },
+  1: { pixelRatio: 1.05, shadows: true, post: false },
   2: { pixelRatio: 1.75, shadows: true, post: true }
 };
 

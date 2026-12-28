@@ -39,7 +39,7 @@ const tiltShift = (vignette: boolean) => ({
       sum += (texture2D(tDiffuse, vUv - 4.0 * s) + texture2D(tDiffuse, vUv + 4.0 * s)) * 0.051;
       // Vignette: measured on a circle, not the screen's rectangle, and kept faint.
       vec2 c = (vUv - 0.5) * vec2(uAspect, 1.0);
-      sum.rgb *= mix(1.0, 1.0 - 0.32 * smoothstep(0.35, 1.05, length(c)), uVignette);
+      sum.rgb *= mix(1.0, 1.0 - 0.12 * smoothstep(0.35, 1.05, length(c)), uVignette);
       gl_FragColor = sum;
     }`
 });

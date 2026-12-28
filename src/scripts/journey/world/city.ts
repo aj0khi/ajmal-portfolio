@@ -6,7 +6,7 @@
 // up the way real glazing does, and traces a small room behind each lit window.
 import * as THREE from 'three';
 import { seeded, softDot } from '../util';
-import { surfaceMaterial } from './surfaces';
+import { castConcrete, metricBox, surfaceMaterial } from './surfaces';
 
 type Point = [number, number];
 interface Skin { bay: number; floor: number; mullion: number; spandrel: number; solid: string; glass: string; grid?: number }
@@ -19,6 +19,7 @@ const skins = {
   steel: { bay: 1.4, floor: 1.7, mullion: 0.09, spandrel: 0.3, solid: '#9ba2a7', glass: '#7c94a4' },
   sand: { bay: 1.8, floor: 1.8, mullion: 0.2, spandrel: 0.46, solid: '#b8a98f', glass: '#6c7d86' },
   campus: { bay: 1.9, floor: 2.25, mullion: 0.05, spandrel: 0.05, solid: '#e6e6e0', glass: '#a9cfc6', grid: 2 },
+  lab: { bay: 1.75, floor: 4.3, mullion: 0.045, spandrel: 0.04, solid: '#2f3338', glass: '#93b3b8' },
   dark: { bay: 1.5, floor: 1.7, mullion: 0.06, spandrel: 0.34, solid: '#3b4249', glass: '#6a8494' }
 } satisfies Record<string, Skin>;
 
@@ -185,6 +186,51 @@ export function campusLibrary() {
   const slab = (w: number, h: number, d: number, y: number) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), white); mesh.position.y = y; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); };
   slab(28.4, 0.7, 24.4, 20.3); slab(27.6, 0.45, 23.6, 4.45); slab(10, 2.4, 8, 21.8);
   for (let i = 0; i < 6; i += 1) for (const z of [-10.9, 10.9]) { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 4.4, 12), white); post.position.set(-12 + i * 4.8, 2.2, z); post.castShadow = true; group.add(post); }
+  return group;
+}
+
+/** WayBionic's lab, front at z = 0: a glazed workshop under a cast-concrete upper floor that oversails it. */
+export function roboticsLab(sign: THREE.Texture) {
+  const group = new THREE.Group(); const build = new Builder();
+  build.use(skins.lab, MAX - 2);
+  uniforms.uLit.value[MAX - 2] = 1.2; // someone is always in the workshop
+  const at = (w: number, d: number, x: number, z: number) => outward(rect(w, d)).map(([a, b]): Point => [a + x, b + z]);
+  build.stack(at(22.4, 12.6, 0, -7), 0, 4.3, { roof: '#5a5d61' });
+  // The clerestory: a strip of glass between the upper floor and its roof.
+  build.stack(at(23.2, 13.2, 0, -7), 8.7, 9.6, { roof: '#5a5d61' });
+  group.add(build.mesh(facade()));
+  const cast = castConcrete(0.5);
+  const steel = new THREE.MeshStandardMaterial({ color: '#2b2e33', roughness: 0.42, metalness: 0.7 });
+  const zinc = new THREE.MeshStandardMaterial({ color: '#9aa0a5', roughness: 0.5, metalness: 0.6 });
+  const oak = new THREE.MeshStandardMaterial({ color: '#8d6540', roughness: 0.7 });
+  const slab = (w: number, h: number, d: number, x: number, y: number, z: number, material: THREE.Material, tile = 0) => { const mesh = new THREE.Mesh(tile ? metricBox(w, h, d, tile) : new THREE.BoxGeometry(w, h, d), material); mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh; };
+  // Upper floor in cast panels, with real joints between them and tie holes in rows.
+  const panels = 6; const wide = 25 / panels; const hole = new THREE.MeshStandardMaterial({ color: '#6c6a66', roughness: 1 });
+  slab(24.8, 4.3, 14.3, 0, 6.5, -6.6, new THREE.MeshStandardMaterial({ color: '#4e4d4a', roughness: 1 }));
+  for (let i = 0; i < panels; i += 1) [5.42, 7.6].forEach((y) => slab(wide - 0.05, 2.13, 0.16, -12.5 + wide * (i + 0.5), y, 0.6, cast, 4));
+  for (const side of [-1, 1]) for (let i = 0; i < 4; i += 1) [5.42, 7.6].forEach((y) => slab(0.16, 2.13, 3.52, side * 12.45, y, 0.48 - 3.57 * (i + 0.5), cast, 4));
+  const holes = new THREE.InstancedMesh(new THREE.CircleGeometry(0.035, 10), hole, panels * 8); const spot = new THREE.Matrix4(); let n = 0;
+  for (let i = 0; i < panels; i += 1) [-1, 1].forEach((sx) => [4.8, 6.05, 6.98, 8.23].forEach((y) => holes.setMatrixAt(n++, spot.makeTranslation(-12.5 + wide * (i + 0.5) + sx * 1.35, y, 0.685))));
+  group.add(holes);
+  // Roof, edge trim, fins at the glass, the door, and the soffit lights.
+  slab(26, 0.32, 15.4, 0, 9.8, -6.6, zinc); slab(26.1, 0.1, 15.5, 0, 9.98, -6.6, steel); slab(24.9, 0.1, 14.5, 0, 4.36, -6.55, oak);
+  for (let i = 0; i < 13; i += 1) slab(0.07, 4.25, 0.26, -10.5 + i * 1.75, 2.15, -0.62, steel);
+  slab(22.4, 0.24, 0.3, 0, 0.12, -0.62, steel);
+  [-7.05, -8.05].forEach((x) => { slab(0.96, 2.5, 0.06, x, 1.35, -0.5, new THREE.MeshStandardMaterial({ color: '#7f979d', roughness: 0.08, metalness: 0.7 })); slab(0.04, 1.1, 0.06, x + (x > -7.5 ? -0.36 : 0.36), 1.4, -0.42, zinc); });
+  const lamp = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#ffe2b0', emissiveIntensity: 2.4 });
+  const cans = new THREE.InstancedMesh(new THREE.CircleGeometry(0.11, 16).rotateX(Math.PI / 2), lamp, 12);
+  for (let i = 0; i < 12; i += 1) cans.setMatrixAt(i, spot.makeTranslation(-11 + i * 2, 4.3, 0.1)); group.add(cans);
+  const strip = slab(24.6, 0.035, 0.05, 0, 4.36, 0.7, lamp); strip.castShadow = false;
+  // Plant on the roof.
+  slab(5, 1.5, 3.2, -5.5, 10.7, -8, zinc); slab(2.4, 1, 2.4, 3, 10.5, -9, zinc);
+  for (let i = 0; i < 9; i += 1) slab(4.9, 0.05, 0.05, -5.5, 10.15 + i * 0.14, -6.38, steel);
+  [[1.6, -5], [7, -9], [8.2, -9]].forEach(([x, z]) => { const flue = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.6, 14), zinc); flue.position.set(x, 10.7, z); flue.castShadow = true; group.add(flue); });
+  // Paving, two planters, and the name in the joint between the panels.
+  slab(26, 0.14, 11, 0, 0.0, 4.6, castConcrete(0.3), 3);
+  const leaf = new THREE.MeshStandardMaterial({ color: '#4b6b3c', roughness: 0.95 }); const random = seeded(88);
+  [-11, 11].forEach((x) => { slab(2.6, 0.62, 1.1, x, 0.35, 2.4, cast, 3); for (let i = 0; i < 26; i += 1) { const blade = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.7 + random() * 0.7, 4), leaf); blade.position.set(x + (random() - 0.5) * 2.2, 0.95, 2.4 + (random() - 0.5) * 0.7); blade.rotation.set((random() - 0.5) * 0.7, random() * 6, (random() - 0.5) * 0.7); group.add(blade); } });
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.22), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.5, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.18 })); board.position.set(-3.6, 6.5, 0.8); group.add(board);
+  slab(10.16, 1.36, 0.1, -3.6, 6.5, 0.73, steel);
   return group;
 }
 

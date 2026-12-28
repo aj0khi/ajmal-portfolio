@@ -2,11 +2,14 @@
 // sunlight, silence. The Moon: a cratered landing site at the south pole, where the sun sits
 // on the horizon and every rim throws a long shadow, with Earth hanging in the black sky.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { rocks as gathered } from '../keep';
 import { atmosphere, clamp, craterTexture, earthTextures, fbm, seeded, smoothstep, softDot, starField } from '../util';
 import { spaceStation } from './passing';
 import { makeRoad } from './route';
-import { regolith, regolithRelief } from './textures';
+import { boulderGeometry, rockMaterial } from './rock';
+import { picture, surfaceMaterial } from './surfaces';
+import { regolithRelief } from './textures';
 
 const SUN_DIRECTION = new THREE.Vector3(1, 0.28, 0.35).normalize();
 
@@ -39,7 +42,7 @@ export function createSpace() {
   scene.add(starField(4200, 3000, 5));
   const sun = new THREE.DirectionalLight(0xfff6e8, 3.4);
   sun.position.copy(SUN_DIRECTION).multiplyScalar(1000);
-  scene.add(sun, new THREE.AmbientLight(0x1a2236, 0.25));
+  scene.add(sun, new THREE.AmbientLight(0x5b6c98, 0.7));
   const glare = new THREE.Sprite(new THREE.SpriteMaterial({ color: '#fff4dc', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.9 }));
   glare.position.copy(SUN_DIRECTION).multiplyScalar(2600);
   glare.scale.setScalar(160);
@@ -172,23 +175,24 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
     return u + w <= 1 ? a + (d - a) * u + (b - a) * w : c + (b - c) * (1 - u) + (d - c) * (1 - w);
   };
   const solids: { x: number; z: number; r: number; top: number }[] = [{ x: 0, z: 0, r: 4.4, top: 26 }];
-  const dustMap = regolith(); const relief = regolithRelief();
-  dustMap.anisotropy = 4; relief.anisotropy = 1; // a bump map is read three times a pixel
-  const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, map: dustMap, bumpMap: relief, bumpScale: 0.5, roughness: 1 }));
+  const dustMap = picture('surfaces/lunar', true); const relief = regolithRelief(); const grit = picture('surfaces/lunar-n', false);
+  relief.anisotropy = 1; // a bump map is read three times a pixel
+  const soil = new THREE.MeshStandardMaterial({ vertexColors: true, map: dustMap, bumpMap: relief, bumpScale: 0.5, roughness: 1 });
+  // The scan close to, at two sizes so it never shows as tiles, and its grain in the low sun.
+  soil.onBeforeCompile = (shader) => {
+    shader.uniforms.uGrit = { value: grit };
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uGrit;')
+      .replace('#include <map_fragment>', 'vec3 close = texture2D(map, vMapUv * 4.6).rgb; vec3 wide = texture2D(map, vMapUv * 1.27 + 0.4).rgb; diffuseColor.rgb *= (close * 0.55 + wide * 0.45) * 1.75;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{ vec2 g = (texture2D(uGrit, vMapUv * 4.6).xy * 2.0 - 1.0) * (1.0 - smoothstep(18.0, 80.0, length(vViewPosition))); normal = normalize(normal + (viewMatrix * vec4(g.x, 0.0, g.y, 0.0)).xyz * 0.8); }');
+  };
+  const ground = new THREE.Mesh(geometry, soil);
   ground.receiveShadow = ground.castShadow = true;
   scene.add(ground);
 
   // Boulders, thrown out of the craters: mostly fist-sized, a few up to the rover's height.
   {
-    const lump = new THREE.IcosahedronGeometry(1, 1);
-    const points = lump.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < points.count; i += 1) {
-      const x = points.getX(i); const y = points.getY(i); const z = points.getZ(i);
-      const size = 0.72 + fbm(x * 1.7 + 8, y * 1.7 + z * 2.3 + 8, 2) * 0.6;
-      points.setXYZ(i, x * size, y * size * 0.78, z * size);
-    }
-    lump.computeVertexNormals();
-    const rocks = new THREE.InstancedMesh(lump, new THREE.MeshStandardMaterial({ color: '#8f8a81', flatShading: true, roughness: 1 }), 300);
+    const lump = boulderGeometry(8, 3);
+    const rocks = new THREE.InstancedMesh(lump, rockMaterial({ tint: '#8d8982', dust: '#77736c', dusty: 0.6, tile: 2.2 }), 300);
     rocks.castShadow = rocks.receiveShadow = true;
     const place = new THREE.Object3D();
     let count = 0;
@@ -210,7 +214,7 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   }
 
   // South-pole light: the sun barely above the horizon.
-  const sun = new THREE.DirectionalLight(0xfff3e2, 3.2);
+  const sun = new THREE.DirectionalLight(0xfff3e2, 3.9);
   sun.position.set(160, 18, 60);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -221,27 +225,28 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   sun.shadow.normalBias = 0.04;
   // No air, so no sky light: shadows are nearly black, with only a trace of earthshine.
   const centre = new THREE.Vector2(); // what the sun's shadows are drawn around
-  scene.add(sun, sun.target, new THREE.HemisphereLight(0x4a5a86, 0x0a0a0c, 0.16));
+  scene.add(sun, sun.target, new THREE.HemisphereLight(0x9fb4e6, 0x6e6a64, 0.46));
 
   const earth = makeEarth(26, textures, '/journey/earth-512.webp');
   earth.group.position.set(-150, 92, -430);
   scene.add(earth.group);
 
   // The paved stretch, then stakes and a string line where the road will go.
-  const vertices: number[] = []; const indices: number[] = [];
+  const vertices: number[] = []; const indices: number[] = []; const laid: number[] = [];
   const frame = moonRoad.frameAt(0);
   const steps = 80;
   for (let i = 0; i <= steps; i += 1) {
     moonRoad.frameAt((i / steps) * PAVED, frame);
     const { position: p, right } = frame;
-    vertices.push(p.x - right.x * 2.4, 0.05, p.z - right.z * 2.4, p.x + right.x * 2.4, 0.05, p.z + right.z * 2.4);
+    vertices.push(p.x - right.x * 2.4, 0.05, p.z - right.z * 2.4, p.x + right.x * 2.4, 0.05, p.z + right.z * 2.4); { const run = (i / steps) * PAVED * moonRoad.length / 2.4; laid.push(0, run, 2, run); }
     if (i < steps) { const a = i * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   }
   const paved = new THREE.BufferGeometry();
   paved.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  paved.setAttribute('uv', new THREE.Float32BufferAttribute(laid, 2));
   paved.setIndex(indices);
   paved.computeVertexNormals();
-  const pavement = new THREE.Mesh(paved, new THREE.MeshStandardMaterial({ color: '#3f3f44', roughness: 0.95 }));
+  const pavement = new THREE.Mesh(paved, surfaceMaterial('asphalt', { color: '#8d8d92' }));
   pavement.receiveShadow = true;
   scene.add(pavement);
   const stakeMaterial = new THREE.MeshStandardMaterial({ color: '#ff7a1f', roughness: 0.6 });
@@ -259,15 +264,28 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   line.forEach((points) => scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({ color: '#f3eee4' }))));
   // A dish at the end of the paving, pointed home: the contact stop.
   const dish = new THREE.Group();
-  const grey = new THREE.MeshStandardMaterial({ color: '#d9d6cf', roughness: 0.5, metalness: 0.3, side: THREE.DoubleSide });
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 3.2, 10), grey);
-  mast.position.y = 1.6;
-  const bowl = new THREE.Mesh(new THREE.SphereGeometry(1.6, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.32), grey);
-  bowl.position.y = 3.4;
-  bowl.lookAt(earth.group.position);
-  bowl.rotateX(Math.PI / 2);
-  dish.add(mast, bowl);
-  dish.traverse((part) => { part.castShadow = true; });
+  const shell = new THREE.MeshStandardMaterial({ color: '#dedbd3', roughness: 0.48, metalness: 0.2, side: THREE.DoubleSide });
+  const strut = new THREE.MeshStandardMaterial({ color: '#8d9095', roughness: 0.4, metalness: 0.75 });
+  const foil = new THREE.MeshStandardMaterial({ color: '#d59b3c', roughness: 0.3, metalness: 0.95 });
+  const rod = (a: THREE.Vector3, b: THREE.Vector3, r: number, on: THREE.Object3D, material: THREE.Material = strut) => { const bar = new THREE.Mesh(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8), material); bar.position.lerpVectors(a, b, 0.5); bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); on.add(bar); };
+  const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+  // Tripod, foil-wrapped electronics, and the turning head.
+  for (let i = 0; i < 3; i += 1) { const t = (i / 3) * Math.PI * 2 + 0.4; const foot = v(Math.cos(t) * 1.25, 0.04, Math.sin(t) * 1.25); rod(foot, v(0, 2.1, 0), 0.055, dish); rod(foot.clone().multiplyScalar(0.62).setY(0.86), v(0, 0.95, 0), 0.03, dish); const shoe = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.07, 18), strut); shoe.position.copy(foot); dish.add(shoe); }
+  rod(v(0, 0.7, 0), v(0, 3.15, 0), 0.1, dish);
+  const pack = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 0.6), foil); pack.position.set(0, 1.25, 0); dish.add(pack);
+  const drive = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.5, 20).rotateZ(Math.PI / 2), strut); drive.position.y = 3.2; dish.add(drive);
+  // The reflector is a paraboloid with its focus where the horn sits: y = r² / 4f.
+  const reach = 1.75; const focus = 1.15; const curve = (r: number) => (r * r) / (4 * focus);
+  const bowl = new THREE.Group(); bowl.position.y = 3.4;
+  bowl.add(new THREE.Mesh(new THREE.LatheGeometry(Array.from({ length: 22 }, (_, i) => new THREE.Vector2((i / 21) * reach, curve((i / 21) * reach))), 56), shell));
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(reach, 0.035, 8, 64).rotateX(Math.PI / 2), strut); rim.position.y = curve(reach); bowl.add(rim);
+  for (let i = 0; i < 12; i += 1) { const t = (i / 12) * Math.PI * 2; const p = (r: number, drop: number) => v(Math.cos(t) * r, curve(r) - drop, Math.sin(t) * r); rod(p(0.22, 0.2), p(1.0, 0.1), 0.02, bowl); rod(p(1.0, 0.1), p(reach, 0.02), 0.02, bowl); }
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.025, 6, 48).rotateX(Math.PI / 2), strut); ring.position.y = curve(1) - 0.1; bowl.add(ring);
+  for (let i = 0; i < 3; i += 1) { const t = (i / 3) * Math.PI * 2; rod(v(Math.cos(t) * reach * 0.94, curve(reach * 0.94), Math.sin(t) * reach * 0.94), v(0, focus, 0), 0.022, bowl); }
+  const horn = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.09, 0.3, 18), foil); horn.position.y = focus; bowl.add(horn);
+  bowl.lookAt(earth.group.position); bowl.rotateX(Math.PI / 2);
+  dish.add(bowl);
+  dish.traverse((part) => { part.castShadow = true; part.receiveShadow = true; });
   dish.position.copy(moonRoad.beside(moonRoad.length * PAVED, -5));
   scene.add(dish);
   solids.push({ x: dish.position.x, z: dish.position.z, r: 0.5, top: 4 });
@@ -285,15 +303,19 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
 
   // The visitor's flag: a pole with a cross-bar along the top, because nothing flies in a vacuum.
   const flag = new THREE.Group(); flag.visible = false; scene.add(flag);
+  const crowd = {} as { poles: THREE.InstancedMesh; cloths: THREE.InstancedMesh };
   const cloth = new THREE.MeshStandardMaterial({ color: '#d8342c', roughness: 0.8, side: THREE.DoubleSide, emissive: '#d8342c', emissiveIntensity: 0.12 });
   {
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.8, 10), grey); pole.position.y = 1.4;
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8).rotateZ(Math.PI / 2), grey); bar.position.set(0.66, 2.74, 0);
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.8, 10), strut); pole.position.y = 1.4;
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8).rotateZ(Math.PI / 2), strut); bar.position.set(0.66, 2.74, 0);
     const sheet = new THREE.PlaneGeometry(1.3, 0.85, 26, 10); const p = sheet.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < p.count; i += 1) { const x = p.getX(i); const y = p.getY(i); p.setZ(i, Math.sin(x * 9 + y * 1.5) * 0.045 * (0.5 - y) + Math.sin(x * 4.2) * 0.03); }
     sheet.computeVertexNormals();
     const fabric = new THREE.Mesh(sheet, cloth); fabric.position.set(0.68, 2.3, 0);
     flag.add(pole, bar, fabric); flag.traverse((part) => { part.castShadow = true; });
+    crowd.poles = new THREE.InstancedMesh(mergeGeometries([pole.geometry.clone().translate(0, 1.4, 0), bar.geometry.clone().translate(0.66, 2.74, 0)]), strut, 240);
+    crowd.cloths = new THREE.InstancedMesh(sheet.clone().translate(0.68, 2.3, 0), new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), 240);
+    [crowd.poles, crowd.cloths].forEach((mesh) => { mesh.count = 0; mesh.castShadow = true; mesh.frustumCulled = false; scene.add(mesh); });
   }
 
   // Three of the ten hidden moon rocks need the rover: one down a crater, one hanging over open
@@ -310,6 +332,22 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
     solids,
     finds,
     plant(at: THREE.Vector3, colour: string) { flag.position.set(at.x, surface(at.x, at.z), at.z); flag.position.x += 1.9; flag.position.y = surface(flag.position.x, at.z); cloth.color.set(colour); cloth.emissive.set(colour); flag.visible = true; },
+    /** Everyone else's flags, turned every which way. */
+    crowd(flags: { x: number; z: number; colour: string }[]) {
+      const at = new THREE.Matrix4(); const colour = new THREE.Color(); let count = 0;
+      flags.slice(-240).forEach(({ x, z, colour: paint }) => {
+        // One planted on the paving or by the rocket stands on the nearest clear ground instead.
+        const clear = (a: number, b: number) => Math.hypot(a, b) > 9 && moonRoad.nearest(a, b).distance > 5;
+        let px = x + 1.9; let pz = z; const first = Math.sin(x * 78.2 + z * 37.7) * Math.PI;
+        for (let i = 0; !clear(px, pz) && i < 96; i += 1) { const turn = first + (i % 12) * (Math.PI / 6); const step = 3 + Math.floor(i / 12) * 2.5; px = x + 1.9 + Math.cos(turn) * step; pz = z + Math.sin(turn) * step; }
+        at.makeRotationY(Math.sin(x * 12.9898 + z * 78.233) * Math.PI).setPosition(px, surface(px, pz) - 0.05, pz);
+        crowd.poles.setMatrixAt(count, at); crowd.cloths.setMatrixAt(count, at); crowd.cloths.setColorAt(count, colour.set(paint)); count += 1;
+      });
+      crowd.poles.count = crowd.cloths.count = count;
+      crowd.poles.instanceMatrix.needsUpdate = crowd.cloths.instanceMatrix.needsUpdate = true;
+      if (crowd.cloths.instanceColor) crowd.cloths.instanceColor.needsUpdate = true;
+      return count;
+    },
     /** Centre the sun's shadows on the free-roaming rover. */
     focus(x: number, z: number) { centre.set(x, z); },
     road: moonRoad,

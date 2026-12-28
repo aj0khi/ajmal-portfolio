@@ -3,8 +3,8 @@
 // and from the sides and blended by slope, so nothing smears on steep ground, and both carry
 // normal maps, so low light rakes across them.
 import * as THREE from 'three';
-import { noiseGlsl, noiseMap, surfaceMaps } from './surfaces';
-import { sandstone, strata } from './textures';
+import { noiseGlsl, noiseMap, picture, surfaceMaps } from './surfaces';
+import { strata } from './textures';
 import { season, seasonGlsl } from './weather';
 
 /** Expects vertex colours, and an `aRock` attribute: 0 grass, 1 badlands. */
@@ -14,7 +14,7 @@ export function groundMaterial() {
   const uniforms = {
     noiseMap, uSeason: season,
     uMeadow: { value: meadow.map }, uMeadowN: { value: meadow.normalMap }, uGravel: { value: gravel.map }, uGravelN: { value: gravel.normalMap },
-    uRock: { value: sandstone() }, uStrata: { value: strata() }
+    uRock: { value: picture('surfaces/rock', true) }, uRockN: { value: picture('surfaces/rock-n', false) }, uStrata: { value: strata() }
   };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -23,7 +23,7 @@ export function groundMaterial() {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRock = aRock;\nvGround = (modelMatrix * vec4(position, 1.0)).xyz;\nvUpright = mat3(modelMatrix) * normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        uniform sampler2D uMeadow, uMeadowN, uGravel, uGravelN, uRock, uStrata;
+        uniform sampler2D uMeadow, uMeadowN, uGravel, uGravelN, uRock, uRockN, uStrata;
         varying float vRock; varying vec3 vGround; varying vec3 vUpright;
         ${noiseGlsl}
         ${seasonGlsl}
@@ -62,8 +62,15 @@ export function groundMaterial() {
         float gritLight = dot(grit, vec3(0.3, 0.59, 0.11)) / 0.23;
         float bed = vGround.y + sin(vGround.x * 0.045 + vGround.z * 0.03) * 1.6 + sin(vGround.z * 0.13 - vGround.x * 0.09) * 0.5 + (fbm2(vGround.xz * 0.35) - 0.5) * 0.9;
         float cliff = smoothstep(0.1, 0.38, 1.0 - upright.y) * smoothstep(0.6, 3.0, vGround.y);
-        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.8);
-        stone *= mix(vec3(gritLight), across(uRock, 9.0, blend) * mix(1.0, gritLight, 0.45), cliff) * broad;
+        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.86);
+        // Two scales of the same cliff face, traded in broad drifts, so no patch is seen twice.
+        float face = 0.0;
+        if (cliff > 0.01) {
+          vec3 far_ = across(uRock, 23.0, blend); vec3 near_ = across(uRock, 6.1, blend);
+          face = mix(far_.r, near_.r, 0.3 + 0.4 * fbm3(vGround.xz * 0.05 + vGround.y * 0.07)) / 0.42;
+          face = mix(1.0, face, 0.62) * (0.88 + 0.24 * fbm3(vec2(vGround.x + vGround.z, vGround.y * 3.0) * 0.12));
+        }
+        stone *= mix(vec3(gritLight), vec3(face), cliff) * broad;
         }
         diffuseColor.rgb = mix(lawn, stone, vRock);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
@@ -73,8 +80,8 @@ export function groundMaterial() {
           if (vRock < 0.99) top += look(uMeadowN, vGround.xz, dGx.xz, dGy.xz, 2.6).xy * (1.0 - vRock);
           if (vRock > 0.01) top += look(uGravelN, vGround.xz, dGx.xz, dGy.xz, 3.4).xy * vRock;
           top = top * 2.0 - 1.0;
-          if (blend.x > 0.02) sideX = look(uGravelN, vGround.zy, dGx.zy, dGy.zy, 3.4).xy * 2.0 - 1.0;
-          if (blend.z > 0.02) sideZ = look(uGravelN, vGround.xy, dGx.xy, dGy.xy, 3.4).xy * 2.0 - 1.0;
+          if (blend.x > 0.02) sideX = (look(uRockN, vGround.zy, dGx.zy, dGy.zy, 7.5).xy * 2.0 - 1.0) * 1.5;
+          if (blend.z > 0.02) sideZ = (look(uRockN, vGround.xy, dGx.xy, dGy.xy, 7.5).xy * 2.0 - 1.0) * 1.5;
           vec3 slope = vec3(top.x, 0.0, top.y) * blend.y + vec3(0.0, sideX.y, sideX.x) * blend.x + vec3(sideZ.x, sideZ.y, 0.0) * blend.z;
           float near = 1.0 - smoothstep(30.0, 140.0, length(vViewPosition));
           normal = normalize((viewMatrix * vec4(normalize(normalize(vUpright) + slope * mix(0.35, 1.0, near)), 0.0)).xyz);

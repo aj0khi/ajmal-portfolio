@@ -18,6 +18,7 @@
 | Tree branch photographs (`public/journey/foliage/spruce, oak, ash`, colour bled under the edges), from EZ-Tree | Daniel Greenheck | https://github.com/dgreenheck/ez-tree | MIT (`public/journey/foliage/LICENSE-ez-tree.txt`) |
 | Bark textures (`public/journey/foliage/bark-*`, resized), by way of EZ-Tree | ambientCG | https://ambientcg.com | CC0 1.0 |
 | Asphalt, meadow, concrete and gravel surfaces (`public/journey/surfaces/`, from Tarmac Coal, Park N, Slipway and Chips N at 1K, blotches evened out) | Cory Simmons, PBR Surface Library v2.0.1 | https://github.com/corysimmons/pbr | MIT (`public/journey/surfaces/LICENSE-pbr.txt`) |
+| Cliff rock and lunar soil surfaces (`public/journey/surfaces/rock*`, `lunar*`, from Chalk Granite Wall and Soil Lunar, resized) | Cory Simmons, PBR Surface Library v2.0.1 | https://github.com/corysimmons/pbr | MIT (`public/journey/surfaces/LICENSE-pbr.txt`) |
 
 Organisation logos (`public/journey/logos/`), used on the campus banners with each organisation's permission and remaining their property: WayBionic Robotics, the Schulich Space Rover Team, the UCalgary Cybersecurity Club, NASA Space Apps Challenge, Hack the Change, MRUHacks and HVAC Express. Chinook Clean has no logo yet; its banner uses a simple mark drawn for this site.
 

@@ -65,6 +65,7 @@ html.is-exploring .journey { touch-action: none; }
 .x-top { position: absolute; top: 4.6rem; left: var(--gutter); display: grid; justify-items: start; gap: 0.8rem; }
 .x-top button { pointer-events: auto; background: rgba(8, 10, 15, 0.62); }
 .x-title { font: 800 1.7rem/1 var(--display); }
+.x-wall { margin: 0.35rem 0 0; font: 500 0.86rem/1.3 var(--mono, monospace); opacity: 0.82; }
 .x-gauges { position: absolute; right: var(--gutter); bottom: 1.75rem; display: flex; gap: 1.8rem; margin: 0; }
 .x-gauges div { display: grid; justify-items: end; gap: 0.25rem; }
 .x-gauges dt { order: 2; font: 500 0.75rem/1 var(--mono); color: var(--chalk-dim); }

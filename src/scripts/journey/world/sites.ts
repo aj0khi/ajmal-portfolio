@@ -15,15 +15,17 @@ import { banners } from './banner-list';
 import { arcade, penalties, plasmaBlade, recorder } from './attractions';
 import { Glow } from './glow';
 import { createBalloons, createTrain, fossil } from './passing';
+import { boulderGeometry, plantHoodoos, rockMaterial } from './rock';
+import { roverGarage } from './shed';
 import { createWeather } from './weather';
 import { closeup, say, type Shot } from '../closeup';
 import { bannerPole } from './banners';
 import { calgaryTower, olympicOval, saddledome } from './calgary';
-import { buildCity, campusLibrary, createFireworks } from './city';
+import { buildCity, campusLibrary, createFireworks, roboticsLab } from './city';
 import { earthRoad, river, type Flat } from './route';
 import { buildHouse, roomTexture } from './house';
-import { picture } from './surfaces';
-import { brick, concrete, corrugated, curtainWall, hazardStripes } from './textures';
+import { castConcrete, metricBox, picture } from './surfaces';
+import { brick, concrete, corrugated, hazardStripes } from './textures';
 
 // A stop's live parts: `update` runs while the stop is near (`active` 0..1, 1 = parked here);
 // `control` takes the card's sliders and buttons.
@@ -555,16 +557,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   // WayBionic: a concrete lab with a lit window wall, and the arm on a bench out front.
   {
     const lab = campusBuilding(metresOf('waybionic'), -21, 24, 10, 14, '#ffffff');
-    const formwork = concrete();
-    formwork.repeat.set(6, 2);
-    (lab.children[0] as THREE.Mesh).material = material('#ffffff', { map: formwork });
-    const panes = curtainWall();
-    panes.repeat.set(2, 1);
-    const glass = new THREE.Mesh(new THREE.BoxGeometry(14, 5, 0.1), material('#ffffff', { map: panes, emissive: '#ffffff', emissiveMap: panes, emissiveIntensity: 0.45, roughness: 0.15, metalness: 0.5 }));
-    glass.position.set(-2, 3.6, 0.06);
-    const labSign = new THREE.Mesh(new THREE.PlaneGeometry(9, 1.1), material('#ffffff', { map: signTexture('WayBionic Robotics', { board: '#e9e6df', ink: '#2c3a73' }, [1024, 125]), roughness: 0.6 }));
-    labSign.position.set(-2, 7.2, 0.07);
-    lab.add(glass, labSign);
+    lab.children[0].visible = false; // its footprint still keeps the ground level
+    const hall = roboticsLab(signTexture('WayBionic Robotics', { board: '#e9e6df', ink: '#2c3a73' }, [1024, 125])); mergeStatic(hall); lab.add(hall);
     const bench = new THREE.Group();
     bench.add(box(3, 0.9, 1.4, '#3a3b40', 0, 0.45));
     // The WayBionic old arm, loaded from the team's MIT-licensed URDF and meshes.
@@ -629,17 +623,28 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     };
     // The loading dock: board-formed concrete, a slatted roll-up door, a hazard-striped
     // bumper along the dock edge and the bay's number.
-    const dockWalls = concrete();
-    dockWalls.repeat.set(4, 2);
     const dock = new THREE.Group();
-    dock.add(box(16, 7, 10, material('#ffffff', { map: dockWalls }), 0, 3.5, -12));
+    const cast = castConcrete(0.44);
+    const block = (w: number, h: number, d: number, x: number, y: number, z: number) => { const mesh = new THREE.Mesh(metricBox(w, h, d, 4), cast); mesh.position.set(x, y, z); mesh.castShadow = mesh.receiveShadow = true; dock.add(mesh); };
+    block(16, 7, 10, 0, 3.5, -12.1); block(17, 0.14, 7, 0, 0.02, -3.4);
+    // Pilasters and a base course break the wall up; a steel canopy with its own lamp covers the bay.
+    [-7.8, -6, 0.1, 4, 7.8].forEach((x) => block(0.42, 7, 0.24, x, 3.5, -7));
+    block(16.3, 0.34, 10.4, 0, 7.1, -12.05);
+    dock.add(box(6, 0.14, 1.9, '#33363b', -3, 4.75, -6.1), box(6, 0.3, 0.08, '#c4312b', -3, 4.75, -5.14));
+    [-5.6, -0.4].forEach((x) => { const tie = box(0.05, 2.1, 0.05, '#33363b', x, 5.45, -6.1); tie.rotation.x = 0.95; dock.add(tie); });
+    dock.add(box(4.2, 0.05, 0.16, material('#ffffff', { emissive: '#ffe6bd', emissiveIntensity: 2.2 }), -3, 4.66, -6.2));
+    // Rubber door seals, bollards, a personnel door with a push bar, a meter cabinet and conduit.
+    dock.add(box(0.36, 4.1, 0.3, '#17181a', -5.45, 2.05, -6.92), box(0.36, 4.1, 0.3, '#17181a', -0.55, 2.05, -6.92));
+    [-6.3, 0.35].forEach((x) => { const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 1.15, 16), material('#f2c12e', { roughness: 0.5 })); post.position.set(x, 0.6, -5.9); post.castShadow = true; dock.add(post); [0.5, 0.85].forEach((y) => { const tape = new THREE.Mesh(new THREE.CylinderGeometry(0.133, 0.133, 0.12, 16), material('#1d1d20')); tape.position.set(x, y, -5.9); dock.add(tape); }); });
+    dock.add(box(1.15, 2.3, 0.1, '#3f4a52', 5.6, 1.15, -7.06), box(0.8, 0.06, 0.12, '#b7bbbf', 5.6, 1.1, -6.98), box(0.3, 0.5, 0.03, material('#ffe3ad', { emissive: '#ffcf86', emissiveIntensity: 0.9 }), 5.6, 1.75, -6.99));
+    dock.add(box(0.8, 1.1, 0.3, '#8b9196', 2.6, 1.5, -6.95), box(0.06, 5, 0.06, '#8b9196', 2.6, 4.5, -6.95));
     const slats = corrugated();
     slats.center.set(0.5, 0.5);
     slats.rotation = Math.PI / 2; // ribs run across a roll-up door
     slats.repeat.set(1.5, 1);
     dock.add(box(4.5, 4, 0.12, material('#c9ccd0', { map: slats, metalness: 0.4, roughness: 0.5 }), -3, 2, -6.95));
-    dock.add(box(4.9, 0.3, 0.2, '#3a3b40', -3, 4.15, -6.9));
-    dock.add(box(16, 0.45, 0.25, material('#ffffff', { map: hazardStripes() }), 0, 1.0, -6.88));
+    dock.add(box(5.2, 0.4, 0.3, '#17181a', -3, 4.2, -6.92));
+    dock.add(box(4.9, 0.3, 0.25, material('#ffffff', { map: hazardStripes() }), -3, 0.24, -6.72));
     const bay = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.1), material('#ffffff', { map: signTexture('3', { board: '#f2c12e', ink: '#1d1d20' }, [256, 176]), roughness: 0.6 }));
     bay.position.set(1.4, 3.4, -6.94);
     dock.add(bay);
@@ -655,6 +660,17 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     lounge.add(box(18, 7, 12, glass, 0, 3.5, -6));
     lounge.add(box(18.4, 0.5, 12.4, '#d9d4c8', 0, 7.2, -6));
     lounge.add(box(18.4, 0.2, 12.4, '#b9b3a6', 0, 0.1, -6));
+    // Steel posts and rails at the glass, an oak soffit with rows of lamps, and a back wall to hold the light.
+    const pavilion = new THREE.Group();
+    for (let i = 0; i <= 8; i += 1) { const x = -9 + i * 2.25; pavilion.add(box(0.09, 6.9, 0.16, '#26282c', x, 3.55, 0.02), box(0.09, 6.9, 0.16, '#26282c', x, 3.55, -12.02)); }
+    for (let i = 1; i < 5; i += 1) [-9.02, 9.02].forEach((x) => pavilion.add(box(0.16, 6.9, 0.09, '#26282c', x, 3.55, -i * 2.4)));
+    [0.02, -12.02].forEach((z) => pavilion.add(box(18.1, 0.1, 0.18, '#26282c', 0, 2.75, z), box(18.1, 0.16, 0.2, '#26282c', 0, 0.26, z)));
+    pavilion.add(box(17.7, 0.06, 11.8, '#8a6240', 0, 6.86, -6), box(12, 5.4, 0.2, '#2a2438', 0, 2.9, -7.6), box(19.4, 0.16, 13.4, '#3a3b40', 0, 7.52, -6));
+    const lampGlow = material('#ffffff', { emissive: '#ffd9a0', emissiveIntensity: 2.2 });
+    for (let i = 0; i < 6; i += 1) for (const z of [-1.4, -5.4]) { const can = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 16), lampGlow); can.position.set(-7.5 + i * 3, 6.81, z); pavilion.add(can); }
+    // A neon line round the back wall, magenta into cyan.
+    [['#ff3fa4', -3], ['#38d6ff', 3]].forEach(([colour, x]) => pavilion.add(box(5.8, 0.06, 0.06, material(colour as string, { emissive: colour as string, emissiveIntensity: 2.6 }), x as number, 5.1, -7.45)));
+    lounge.add(mergeStatic(pavilion));
     const machines = arcade(lounge, [[-4, -3.5], [0, -3.5], [4, -3.5]]);
     const table = box(2.4, 0.9, 2.4, '#3a3b40', 0, 0.65, -8.5);
     const snake = snakeBoard();
@@ -768,20 +784,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   // The rover team garage: a shed with the door rolled up, three motors on the bench inside.
   {
     const { group, at } = site(metresOf('garage'), -17);
-    const sheet = corrugated();
-    sheet.repeat.set(3, 1);
-    const wall = material('#ffffff', { map: sheet, metalness: 0.35, roughness: 0.55 });
-    const shed = new THREE.Group();
-    shed.add(box(16, 7, 0.3, wall, 0, 3.5, -12));
-    [-8, 8].forEach((x) => shed.add(box(0.3, 7, 12, wall, x, 3.5, -6)));
-    shed.add(box(16.4, 0.4, 12.4, '#6f7377', 0, 7.2, -6));
-    [-5, 5].forEach((x) => shed.add(box(6, 7, 0.3, wall, x, 3.5, 0)));
-    shed.add(box(4, 1.6, 0.3, '#a8322a', 0, 6.2, 0)); // the roller door, rolled up, in team red
-    const shedSign = new THREE.Mesh(new THREE.PlaneGeometry(5, 1.05), material('#ffffff', { map: signTexture('Space Rover Team', { board: '#a8322a', ink: '#f3eee4' }, [1024, 215]), roughness: 0.6 }));
-    shedSign.position.set(5, 5.4, 0.16);
-    shed.add(shedSign);
-    shed.add(box(5, 0.9, 1.6, '#4a3a2c', 0, 0.45, -5));
-    group.add(mergeStatic(shed));
+    group.add(roverGarage(signTexture('Space Rover Team', { board: '#8d2a22', ink: '#f3eee4' }, [1024, 162])));
     // The three CAN motors on one bus, with data pulses running along the cable.
     const bus = motorBus();
     bus.object.position.set(0.3, 0.9, -5);
@@ -798,26 +801,15 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   {
     const { group, at } = site(metresOf('mars'), 20);
     const random = seeded(41);
-    const sandstone = material('#c07a4c', { flatShading: true });
-    const cap = material('#6b4a36', { flatShading: true });
-    const yard = new THREE.Group(); // the rock, merged once laid out
-    for (let i = 0; i < 9; i += 1) {
-      const angle = random() * Math.PI * 2; const r = 6 + random() * 16; const h = 3 + random() * 6;
-      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.5 + random() * 0.4, 1.1 + random() * 0.6, h, 7), sandstone);
-      column.position.set(Math.cos(angle) * r, h / 2, Math.sin(angle) * r - 6);
-      column.castShadow = true;
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.1, 0.6, 7), cap);
-      top.position.set(column.position.x, h + 0.2, column.position.z);
-      top.castShadow = true;
-      yard.add(column, top);
-    }
-    for (let i = 0; i < 18; i += 1) {
-      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3 + random() * 0.9), sandstone);
-      rock.position.set((random() - 0.5) * 30, 0.2, (random() - 0.5) * 22 - 4);
-      rock.rotation.set(random(), random(), random());
-      rock.castShadow = true;
-      yard.add(rock);
-    }
+    // Hoodoos round the edge of the yard, and broken rock at their feet.
+    group.updateMatrixWorld(true);
+    const pillars: Parameters<typeof plantHoodoos>[1] = [];
+    ([[-10.5, -5, 6.6], [-8.3, -7.5, 4.2], [-12.5, -9, 5], [11.5, -6, 7.6], [13.6, -3.6, 5.4], [9.6, -10, 4.4], [2, -14, 6.2], [-2.6, -15.5, 4.6], [15.5, 2.5, 3.6]] as const).forEach(([x, z, tall]) => { const p = group.localToWorld(new THREE.Vector3(x, 0, z)); pillars.push({ x: p.x, y: 0, z: p.z, tall, turn: random() * 6 }); });
+    plantHoodoos(scene, pillars);
+    const rubble = new THREE.InstancedMesh(boulderGeometry(5, 3), rockMaterial({ tint: '#a4623c' }), 90); rubble.castShadow = rubble.receiveShadow = true; const spotAt = new THREE.Object3D();
+    for (let i = 0; i < rubble.count; i += 1) { const a = random() * 6.3; const r = 8.5 + random() * 11; const size = 0.09 + random() ** 4 * 0.85; const x = Math.cos(a) * r; const z = Math.sin(a) * r * 0.8 - 4; spotAt.position.set(x, size * 0.3, z); spotAt.rotation.set(random() * 3, random() * 6, random() * 3); spotAt.scale.setScalar(z > 1 && Math.abs(x) < 9 ? size * 0.35 : size); spotAt.updateMatrix(); rubble.setMatrixAt(i, spotAt.matrix); }
+    rubble.computeBoundingSphere(); group.add(rubble);
+    const yard = new THREE.Group(); // the cones, merged once laid out
     [[-3, 2], [2, -1], [5, 4]].forEach(([x, z]) => {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.75, 12), material('#ff7a1f'));
       cone.position.set(x, 0.38, z);

@@ -51,8 +51,8 @@ const fromProject = (id: string, place: string, title = shortTitle(id)): Card =>
 };
 
 const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
-  chinook: fromProject('chinook-clean', 'Next door, before sunrise'),
-  hvac: fromProject('hvac-express', 'Down the street, first light'),
+  chinook: fromProject('chinook-clean', 'Next door, sunrise'),
+  hvac: fromProject('hvac-express', 'Down the street, early morning'),
   thread: {
     place: 'Downtown Calgary, dawn',
     title: 'Compressors. Nozzles. Joints.',
@@ -76,7 +76,7 @@ const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
   garage: fromProject('rover-arm-motors', "The rover team's garage, noon", 'Rover arm, one bus'),
   mars: fromProject('autonomous-rover', 'The badlands, noon', 'The rover that noticed'),
   launch: {
-    place: 'The launch pad, dusk',
+    place: 'The launch pad, sunset',
     title: 'Where this is heading',
     lede: project('robotics-roadmap').summary,
     facts: roadmap.map(({ tool, skill }) => ({ name: tool, detail: skill })),
@@ -146,7 +146,7 @@ const DEG = (180 / Math.PI).toFixed(4);
       <section class="j-card j-card-title" data-card="home" aria-labelledby="j-home" style="--show:1">
         <img class="j-still" {...still('home')} />
         <script is:inline>if (!document.documentElement.classList.contains('gl')) { var first = document.currentScript.previousElementSibling; first.fetchPriority = 'high'; first.loading = 'eager'; }</script>
-        <p class="j-place j-intro" style="--i:0"><img class="j-portrait" src={portrait.src} alt="Ajmal Khidri" width={portrait.width} height={portrait.height} decoding="async" />Calgary, before sunrise</p>
+        <p class="j-place j-intro" style="--i:0"><img class="j-portrait" src={portrait.src} alt="Ajmal Khidri" width={portrait.width} height={portrait.height} decoding="async" />Calgary, sunrise</p>
         <h1 id="j-home" class="j-title" style="--i:1">Systems that&nbsp;move.</h1>
         <p class="j-lede" style="--i:2">I'm Ajmal Khidri, a Computer Science student at the University of Calgary. I write robotics software, run the tech for a Calgary HVAC company, and own a power-washing business. Ride along from my driveway to the Moon.</p>
         <div class="j-actions" style="--i:3">
@@ -282,6 +282,7 @@ const DEG = (180 / Math.PI).toFixed(4);
     <div class="x-hud" data-explore-hud inert>
       <div class="x-top">
         <p class="x-title">Free roam, lunar south pole</p>
+        <p class="x-wall" data-x-wall hidden></p>
         <button type="button" class="j-chip" data-x-leave>Back to the tour</button>
         <button type="button" class="j-chip x-flag" data-x-flag>Plant a flag</button>
       </div>
@@ -293,7 +294,7 @@ const DEG = (180 / Math.PI).toFixed(4);
         <div><dt>s best jump</dt><dd data-x-air>0.0</dd></div>
       </dl>
       <p class="x-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive <kbd>Space</kbd> hop, twice for a boost <kbd>Shift</kbd> faster <kbd>F</kbd> plant a flag <kbd>H</kbd> horn, drag to look</p>
-      <p class="x-credit">Lunar gravity, 1.62 m/s². After the explore mode our team built for SouthPoint.</p>
+      <p class="x-credit">Lunar gravity, 1.62 m/s². After the explore mode our team built for SouthPoint. Flags are public: a spot and a colour, nothing else.</p>
       <div class="x-stick" data-x-stick><i></i></div>
       <button type="button" class="x-hop" data-x-hop>Hop</button>
     </div>

@@ -119,8 +119,8 @@ export function createLand(flats: Flat[], ridges: Ridge[], board: { centre: THRE
     let h = (fbm(x * 0.011 + 3, z * 0.011 + 7, 4) - 0.3) * amplitude * 1.6 + fbm(x * 0.05, z * 0.05, 2) * 5 + (fbm(x * 0.16, z * 0.16, 3) - 0.45) * 1.6;
     // Ridges carry gullies and shoulders: noise bends their outline and cuts into their flanks.
     if (ridges.length) {
-      const bendX = (fbm(x * 0.03 + 60, z * 0.03, 3) - 0.45) * 34; const bendZ = (fbm(x * 0.03, z * 0.03 + 60, 3) - 0.45) * 34;
-      const cut = 0.62 + 0.75 * (1 - Math.abs(fbm(x * 0.045 + 21, z * 0.045 + 5, 3) * 2 - 1)) ** 2;
+      const bendX = (fbm(x * 0.03 + 60, z * 0.03, 3) - 0.45) * 18; const bendZ = (fbm(x * 0.03, z * 0.03 + 60, 3) - 0.45) * 18;
+      const cut = 0.78 + 0.42 * (1 - Math.abs(fbm(x * 0.045 + 21, z * 0.045 + 5, 3) * 2 - 1)) ** 2;
       for (const ridge of ridges) h += ridge.height * cut * Math.exp(-((Math.hypot(x + bendX - ridge.at.x, z + bendZ - ridge.at.z) / ridge.radius) ** 2));
     }
     // Badlands: the hills step into flat-topped terraces, like the coulees east of Calgary.

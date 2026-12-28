@@ -17,7 +17,7 @@ export const roadmap = [
 ] as const;
 
 export const societies = [
-  { title: 'WayBionic Robotics', role: 'Software Team Member', when: 'Aug 2026 – now', detail: 'A remotely operated surgical robot for space and remote care. I write ground-station diagnostics and motion-test tooling in ROS 2.' },
+  { title: 'WayBionic Robotics', role: 'Junior Lead', when: 'Aug 2026 – now', detail: 'A remotely operated surgical robot for space and remote care. I write ground-station diagnostics and motion-test tooling in ROS 2.' },
   { title: 'Schulich Space Rover Team', role: 'Controls Software', when: 'Oct 2026 – now', detail: 'A Mars-style rover and robotic arm for the Canadian International Rover Challenge. I am working on the arm’s motor integration.' },
   { title: 'UCalgary Cybersecurity Club', role: 'Junior Executive', when: 'Sep 2026 – now', detail: 'Planning workshops, learning resources, and educational initiatives for members.' },
   { title: 'NASA Space Apps Calgary', role: 'SouthPoint', when: 'Nov 2026', detail: 'Lunar landing-site navigator, built in a weekend with a five-person team at the Aerospace Innovation Hub.' },

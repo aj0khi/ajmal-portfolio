@@ -2,12 +2,13 @@
 // bottom of the engine bell, so standing it on a pad is just setting y. Smoke lives in world
 // space (not on the rocket), so the column hangs in the air after lift-off.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { Glow } from '../world/glow';
+import { hullSkin } from '../world/pad';
 import { smokePuff } from '../util';
 
 export function createRocket() {
   const object = new THREE.Group();
-  const white = new THREE.MeshStandardMaterial({ color: 0xeceae4, roughness: 0.45, metalness: 0.15 });
   const charcoal = new THREE.MeshStandardMaterial({ color: 0x24252b, roughness: 0.6, metalness: 0.3 });
   const metal = new THREE.MeshStandardMaterial({ color: 0x3a3a40, roughness: 0.3, metalness: 0.85, side: THREE.DoubleSide });
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, y: number, parent: THREE.Object3D = object) => {
@@ -18,29 +19,49 @@ export function createRocket() {
     return mesh;
   };
 
-  add(new THREE.CylinderGeometry(0.95, 1.9, 2.2, 32, 1, true), metal, 1.1);
-  add(new THREE.CylinderGeometry(2.6, 2.6, 26, 48), white, 15.2);
-  add(new THREE.CylinderGeometry(2.63, 2.63, 1.6, 48), charcoal, 7);
-  add(new THREE.CylinderGeometry(2.63, 2.63, 0.8, 48), charcoal, 26.4);
-  add(new THREE.ConeGeometry(2.6, 7.5, 48), white, 31.95);
+  // The hull, as one lathe-turned skin: a slightly flared skirt, the tanks, and an ogive nose.
+  const hull = hullSkin(); const R = 2.6;
+  const body = new THREE.CylinderGeometry(R, R, 25.6, 72, 1, true); add(body, hull, 15.2);
+  add(new THREE.CylinderGeometry(R, R + 0.32, 1.5, 72, 1, true), charcoal, 1.65);
+  const nose = Array.from({ length: 28 }, (_, n) => { const t = n / 27; const L = 8.2; const rho = (R * R + L * L) / (2 * R); const y = t * L; return new THREE.Vector2(Math.max(0.02, Math.sqrt(rho * rho - y * y) + R - rho), y); });
+  const fairing = new THREE.MeshStandardMaterial({ color: 0xe9e7e0, roughness: 0.36, metalness: 0.1 }); add(new THREE.LatheGeometry(nose, 72), fairing, 28.2);
+  const ring = (y: number, r = R + 0.035, tall = 0.16, m: THREE.Material = charcoal) => add(new THREE.CylinderGeometry(r, r, tall, 72, 1, true), m, y);
+  ring(28.05); ring(28.45, R + 0.02, 0.06); ring(2.6); ring(13.1); ring(15.1);
+  add(new THREE.SphereGeometry(0.16, 16, 12), metal, 36.35); add(new THREE.CylinderGeometry(0.03, 0.05, 1.4, 8), metal, 37);
+  // Two cable raceways down the sides, thruster packs under the nose, and small vents.
+  const side = (angle: number, r: number, y: number, g: THREE.BufferGeometry, m: THREE.Material) => { const mesh = add(g, m, y); mesh.position.x = Math.sin(angle) * r; mesh.position.z = Math.cos(angle) * r; mesh.rotation.y = angle; return mesh; };
+  [2.5, 2.5 + Math.PI].forEach((a) => { side(a, R + 0.08, 15.6, new RoundedBoxGeometry(0.42, 24.2, 0.24, 2, 0.08), fairing); for (let k = 0; k < 9; k += 1) side(a, R + 0.21, 4.6 + k * 2.7, new THREE.BoxGeometry(0.5, 0.1, 0.05), charcoal); });
+  [0.8, 2.34, 3.94, 5.48].forEach((a) => { side(a, R + 0.06, 26.8, new RoundedBoxGeometry(0.72, 0.95, 0.3, 3, 0.1), charcoal); [-0.17, 0.17].forEach((d) => { const jet = side(a + d / R, R + 0.26, 26.8, new THREE.CylinderGeometry(0.06, 0.12, 0.2, 14, 1, true).rotateX(Math.PI / 2), metal); jet.castShadow = false; }); });
+  // Engines: one big bell with four round it, each with its stiffening hoops, and the plumbing above.
+  const bell = (x: number, z: number, size: number) => {
+    const outline = Array.from({ length: 16 }, (_, n) => { const t = n / 15; return new THREE.Vector2((0.3 + 0.78 * t ** 0.62) * size, (1 - t) * 2.0 * size); });
+    const holder = new THREE.Group(); holder.position.set(x, 0.9 - 2.0 * size + 0.55, z); const inside = new THREE.MeshStandardMaterial({ color: '#2a2320', roughness: 0.55, metalness: 0.6, side: THREE.DoubleSide });
+    holder.add(new THREE.Mesh(new THREE.LatheGeometry(outline, 40), metal), new THREE.Mesh(new THREE.LatheGeometry(outline.map((p) => new THREE.Vector2(p.x * 0.96, p.y)), 40), inside)); [0.12, 0.36, 0.62].forEach((t) => { const p = outline[Math.round((1 - t) * 15)]; const hoop = new THREE.Mesh(new THREE.TorusGeometry(p.x + 0.02, 0.028 * size + 0.012, 8, 40).rotateX(Math.PI / 2), metal); hoop.position.y = p.y; holder.add(hoop); });
+    const chamber = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * size, 0.3 * size, 0.6 * size, 20), charcoal); chamber.position.y = 2.2 * size; holder.add(chamber); holder.traverse((o) => { o.castShadow = o.receiveShadow = true; }); object.add(holder);
+  };
+  bell(0, 0, 0.95); for (let n = 0; n < 4; n += 1) { const a = (n / 4) * Math.PI * 2; bell(Math.cos(a) * 1.75, Math.sin(a) * 1.75, 0.52); }
+  add(new THREE.CylinderGeometry(R, R, 0.12, 48), charcoal, 1.3);
+  // Swept fins with a proper section, and a folded landing leg against each.
+  const plan = new THREE.Shape(); ([[0, 0], [2.7, -1.5], [3.05, -1.35], [3.05, 0.7], [0, 5.4]] as const).forEach(([a, b], n) => (n ? plan.lineTo(a, b) : plan.moveTo(a, b)));
+  const finShape = new THREE.ExtrudeGeometry(plan, { depth: 0.1, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.09, bevelSegments: 3 }).translate(0, 0, -0.05);
   for (let i = 0; i < 4; i += 1) {
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 5.5, 3.2), charcoal);
-    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
-    fin.position.set(Math.cos(angle) * 3.4, 4.6, Math.sin(angle) * 3.4);
-    fin.rotation.y = -angle;
-    fin.castShadow = true;
-    object.add(fin);
+    const angle = (i / 4) * Math.PI * 2 + Math.PI / 4; const fin = new THREE.Mesh(finShape, i % 2 ? charcoal : fairing); fin.position.set(Math.cos(angle) * 2.52, 2.0, Math.sin(angle) * 2.52); fin.rotation.y = -angle; fin.castShadow = fin.receiveShadow = true; object.add(fin);
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.1, 0.32), new THREE.MeshStandardMaterial({ color: '#b8281f', roughness: 0.45 })); edge.position.set(Math.cos(angle) * 5.62, 1.68, Math.sin(angle) * 5.62); edge.rotation.y = -angle; object.add(edge);
   }
   // Cargo hatch and the ramp the rover drives up. The ramp folds away for flight.
-  const hatch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 0.2), charcoal);
-  hatch.position.set(0, 4.2, 2.55);
-  object.add(hatch);
+  const frameShape = new THREE.Shape(); frameShape.moveTo(-1.45, -1.45); frameShape.lineTo(1.45, -1.45); frameShape.lineTo(1.45, 1.45); frameShape.lineTo(-1.45, 1.45); frameShape.closePath(); const opening = new THREE.Path(); opening.moveTo(-1.18, -1.2); opening.lineTo(-1.18, 1.2); opening.lineTo(1.18, 1.2); opening.lineTo(1.18, -1.2); opening.closePath(); frameShape.holes.push(opening);
+  const hatchFrame = new THREE.Mesh(new THREE.ExtrudeGeometry(frameShape, { depth: 0.55, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 2 }), fairing); hatchFrame.position.set(0, 4.2, 2.18); hatchFrame.castShadow = true; object.add(hatchFrame);
+  const hatch = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.4, 0.2), new THREE.MeshStandardMaterial({ color: '#0f1114', roughness: 0.8 })); hatch.position.set(0, 4.2, 2.52); object.add(hatch);
+  const bay = new THREE.MeshBasicMaterial({ color: '#ffd9a0' }); [-0.95, 0.95].forEach((x) => { const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.9, 0.04), bay); strip.position.set(x, 4.2, 2.64); object.add(strip); });
   const ramp = new THREE.Group();
   ramp.position.set(0, 3, 2.7);
-  const plank = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.12, 6), metal);
+  const plank = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.1, 6), charcoal);
   plank.position.z = 3;
   plank.castShadow = plank.receiveShadow = true;
   ramp.add(plank);
+  const yellow = new THREE.MeshStandardMaterial({ color: '#d8b02a', roughness: 0.6 });
+  [-1.16, 1.16].forEach((x) => { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.2, 6), yellow); rail.position.set(x, 0.08, 3); rail.castShadow = true; ramp.add(rail); });
+  for (let n = 0; n < 17; n += 1) { const cleat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.035, 0.06), metal); cleat.position.set(0, 0.065, 0.4 + n * 0.34); ramp.add(cleat); }
   object.add(ramp);
   const rampDown = Math.asin(3 / 6); // tilts the 6 m plank from the 3 m-high hatch to the ground
 

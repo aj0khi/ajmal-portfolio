@@ -12,14 +12,15 @@ interface Keyframe {
   hemiSky: string; hemiGround: string; hemi: number; lamps: number; stars: number; fog: string;
 }
 
-// 0 pre-dawn on the street, 1 the Chinook arch at dawn, 2 morning on campus, 3 hard noon over
-// the badlands, 4 dusk at the pad.
+// 0 first light on the street, 1 the Chinook arch at sunrise, 2 a clear morning on campus, 3 noon
+// over the badlands, 4 a golden sunset at the pad. Every one is a bright hour: shade is filled
+// with sky light, so nothing on the ground ever sinks to black.
 const keys: Keyframe[] = [
-  { top: '#0a1836', horizon: '#6b5f86', ground: '#0c0d14', arch: '#1d2745', archStrength: 0.75, sun: '#9db4ee', sunIntensity: 1.7, sunElevation: 0.55, sunAzimuth: 2.6, hemiSky: '#8699cb', hemiGround: '#35302f', hemi: 2.6, lamps: 1, stars: 0.8, fog: '#39405f' },
-  { top: '#2c4a7c', horizon: '#f6b46a', ground: '#3b3226', arch: '#353c55', archStrength: 1, sun: '#ffc98a', sunIntensity: 2.2, sunElevation: 0.12, sunAzimuth: 0.4, hemiSky: '#a9bde0', hemiGround: '#4a3a28', hemi: 0.95, lamps: 0.25, stars: 0.1, fog: '#b9917a' },
-  { top: '#4a7cbd', horizon: '#f3d3a4', ground: '#3b3226', arch: '#5a6480', archStrength: 0.45, sun: '#ffe2bd', sunIntensity: 2.7, sunElevation: 0.45, sunAzimuth: 0.7, hemiSky: '#c4d6f0', hemiGround: '#4a3a28', hemi: 1.1, lamps: 0, stars: 0, fog: '#cbbfa8' },
-  { top: '#3f78c4', horizon: '#e9e2cf', ground: '#4a3a2a', arch: '#7a8298', archStrength: 0.15, sun: '#fff4e2', sunIntensity: 3.2, sunElevation: 1.05, sunAzimuth: -0.6, hemiSky: '#d2def0', hemiGround: '#5a4030', hemi: 1.2, lamps: 0, stars: 0, fog: '#d8c8ae' },
-  { top: '#1b2249', horizon: '#ec7a3f', ground: '#251612', arch: '#3a2a3e', archStrength: 0.6, sun: '#ff9a5c', sunIntensity: 1.9, sunElevation: 0.1, sunAzimuth: -1.9, hemiSky: '#6a5c8e', hemiGround: '#2a1a14', hemi: 0.75, lamps: 0.7, stars: 0.25, fog: '#7c4a44' }
+  { top: '#3a66c4', horizon: '#ffbd9c', ground: '#6b6470', arch: '#8d86b4', archStrength: 0.55, sun: '#ffd8b4', sunIntensity: 2.7, sunElevation: 0.5, sunAzimuth: 2.6, hemiSky: '#c3cff2', hemiGround: '#7d7264', hemi: 2.1, lamps: 0.7, stars: 0.3, fog: '#c3a9b4' },
+  { top: '#3f80d6', horizon: '#ffcb90', ground: '#7a6c5c', arch: '#9c97ae', archStrength: 0.5, sun: '#ffd9a8', sunIntensity: 3.2, sunElevation: 0.32, sunAzimuth: 0.4, hemiSky: '#c6d6f2', hemiGround: '#7d6c54', hemi: 1.35, lamps: 0.2, stars: 0, fog: '#e3c4a8' },
+  { top: '#2f7edc', horizon: '#b9dcf4', ground: '#7a7262', arch: '#d3dae4', archStrength: 0.3, sun: '#fff0d6', sunIntensity: 3.8, sunElevation: 0.7, sunAzimuth: 0.7, hemiSky: '#cfe2fa', hemiGround: '#7d6f58', hemi: 1.05, lamps: 0, stars: 0, fog: '#bdd5e4' },
+  { top: '#2778dc', horizon: '#c2e0f4', ground: '#8a6e56', arch: '#e2e6ea', archStrength: 0.25, sun: '#fff6e6', sunIntensity: 3.7, sunElevation: 1.02, sunAzimuth: -0.6, hemiSky: '#dcebfb', hemiGround: '#8f6a50', hemi: 1.05, lamps: 0, stars: 0, fog: '#d5dcda' },
+  { top: '#4a68be', horizon: '#ffad66', ground: '#7a5648', arch: '#d6929a', archStrength: 0.6, sun: '#ffcb92', sunIntensity: 3.2, sunElevation: 0.3, sunAzimuth: -1.9, hemiSky: '#cbb8dc', hemiGround: '#84604e', hemi: 1.5, lamps: 0.45, stars: 0.05, fog: '#e0a080' }
 ];
 const space: Pick<Keyframe, 'top' | 'horizon' | 'ground' | 'fog'> = { top: '#000004', horizon: '#0d1638', ground: '#02030a', fog: '#05070f' };
 
@@ -154,12 +155,12 @@ export function createSky(scene: THREE.Scene) {
     (stars.material as THREE.PointsMaterial).opacity = Math.max(lerp(a.stars, b.stars, t), up);
     state.lamps = lerp(a.lamps, b.lamps, t);
     state.time = time; state.up = up;
-    uniforms.uAurora.value = Math.max(0, 1 - time / 0.55) * (1 - up);
+    uniforms.uAurora.value = 0; // the first stop is a bright sunrise now; for a night sky, fade this up to 1
     cloudTint.copy(uniforms.uHorizon.value).lerp(scratch.set('#ffffff'), 0.45 + up * 0.4);
 
     dome.position.copy(eye);
     stars.position.copy(eye);
   };
 
-  return { update, state, lightbox, drift: uniforms.uTime, cloudTint, horizon: uniforms.uHorizon.value };
+  return { update, state, lightbox, drift: uniforms.uTime, cloudTint, horizon: uniforms.uHorizon.value, sunAt: uniforms.uSunDir.value, sunlight: uniforms.uSunColor.value };
 }

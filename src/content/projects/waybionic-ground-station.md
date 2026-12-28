@@ -13,7 +13,7 @@ link: https://github.com/Waybionic/waybionic_ground_station
 linkLabel: VIEW PUBLIC REPOSITORY
 group: robotics
 year: "2026"
-role: Software Team Member, WayBionic Robotics
+role: Junior Lead, WayBionic Robotics
 highlights:
   - "Five-joint RViz digital twin with controller teleoperation."
   - "Joint-limit and collision checks before any motion command."

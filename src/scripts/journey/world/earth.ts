@@ -3,15 +3,18 @@
 // chapter it belongs to; ridges sit inside the bends so each stop appears as you round it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { flight, stops, type StopId } from '../../../data/journey';
+import { flight, follow, stops, type StopId } from '../../../data/journey';
 import { cloudPuffs, fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
 import { peaceBridge } from './calgary';
 import { growGrass, plantShrubs, plantTrees, setWind, type Planting, type Tuft } from './foliage';
 import { groundMaterial, roadMaterial, shoulderMaterial, wornPaint } from './ground';
 import { biomes, biomeWeights, createLand, earthRoad, river, ROAD_WIDTH, type Ridge } from './route';
-import { picture } from './surfaces';
+import { castConcrete, metricBox, noiseGlsl, noiseMap, picture } from './surfaces';
 import { concrete, groundDetail, sandstone } from './textures';
+import { createAir, createCloudSea } from './air';
 import { createGlowLight, Glow } from './glow';
+import { launchPad } from './pad';
+import { boulderGeometry, plantHoodoos, rockMaterial } from './rock';
 import { buildSites } from './sites';
 import { createSky } from './sky';
 
@@ -33,6 +36,8 @@ export function createEarth(still: boolean) {
   const peaceX = bridgeAt.position.x + 38;
   const peaceAt = new THREE.Vector3(peaceX, 0, river.centre(peaceX));
   const flats = [...sites.flats, { at: pad, radius: 36 }, { at: peaceAt, radius: 22 }];
+  // Level ground under every parked camera, so no hill leans into the picture.
+  stops.filter((stop) => stop.world === 'earth' && stop.id !== 'launch').forEach(({ at, framing }) => { const here = road.frameAt(road.u(at)); const away = Math.cos(framing.pitch) * framing.distance; flats.push({ at: here.position.clone().addScaledVector(here.forward, -Math.cos(framing.yaw) * away).addScaledVector(here.right, Math.sin(framing.yaw) * away), radius: 13 }); });
   // The road bridge spans every metre where the river's channel meets the road, which is
   // longer than the river is wide because the road crosses it aslant.
   const span = (() => {
@@ -139,18 +144,31 @@ export function createEarth(still: boolean) {
   // The Bow: glacier-green water in its channel, sliding east, under a concrete road bridge,
   // with the Peace Bridge just downstream.
   const flow = picture('surfaces/water-n', false);
-  const water = new THREE.MeshStandardMaterial({ color: '#1c4a4a', roughness: 0.1, metalness: 0, envMapIntensity: 1.5, normalMap: flow, normalScale: new THREE.Vector2(0.55, 0.55) });
+  const water = new THREE.MeshStandardMaterial({ color: '#0f3d3f', roughness: 0.07, metalness: 0, envMapIntensity: 1.15, normalMap: flow, normalScale: new THREE.Vector2(0.42, 0.42) });
   // Two drifting layers of the same ripples, so the pattern never settles into tiles.
   const drift = { value: 0 };
   water.onBeforeCompile = (shader) => {
-    shader.uniforms.uDrift = drift;
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDrift;')
-      .replace('#include <normal_fragment_maps>', `vec2 ripple = (texture2D(normalMap, vNormalMapUv + vec2(uDrift, 0.0)).xy + texture2D(normalMap, vNormalMapUv * 0.37 + vec2(uDrift * 0.6, 0.3)).xy - 1.0) * normalScale;
-        ripple *= 1.0 - 0.96 * smoothstep(8.0, 75.0, length(vViewPosition));
+    shader.uniforms.uDrift = drift; shader.uniforms.noiseMap = noiseMap;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aShore; varying float vShore; varying vec2 vPool;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShore = aShore; vPool = position.xz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform float uDrift; varying float vShore; varying vec2 vPool; float foam;\n${noiseGlsl}`)
+      .replace('#include <map_fragment>', `
+        // Pale and silty over the shallows, deep green in the channel, with foam worrying the banks
+        // and riffles where the bed comes up.
+        float shoal = smoothstep(0.42, 0.98, abs(vShore) + (fbm3(vPool * 0.16) - 0.5) * 0.35);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.27, 0.23), shoal * 0.8);
+        vec2 run = vPool * vec2(0.55, 1.5) - vec2(uDrift * 7.0, 0.0);
+        float lace = fbm2(run + fbm3(run * 0.6) * 1.6);
+        foam = smoothstep(0.57, 0.7, lace + smoothstep(0.7, 1.0, abs(vShore)) * 0.13 + smoothstep(0.55, 0.75, fbm3(vPool * 0.05 + 3.0)) * 0.09) * 0.75;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.84, 0.84), foam);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.7, foam);')
+      .replace('#include <normal_fragment_maps>', `vec2 flowAt = vNormalMapUv * vec2(1.0, 1.0);
+        vec2 ripple = (texture2D(normalMap, flowAt - vec2(uDrift, 0.0)).xy + texture2D(normalMap, flowAt.yx * 0.43 + vec2(0.3, -uDrift * 0.5)).xy + texture2D(normalMap, flowAt * 0.13 - vec2(uDrift * 0.2, 0.1)).xy * 0.8 - 1.4) * normalScale;
+        ripple *= 1.0 - 0.8 * smoothstep(12.0, 110.0, length(vViewPosition));
         normal = normalize(tbn * vec3(ripple, 1.0));`);
   };
   {
     const vertices: number[] = []; const uvs: number[] = []; const indices: number[] = [];
+    const shores: number[] = [];
     const half = river.width / 2 + 2;
     const left = BOARD.centre.x - BOARD.width / 2; const steps = 180;
     for (let i = 0; i <= steps; i += 1) {
@@ -158,12 +176,13 @@ export function createEarth(still: boolean) {
       const z = river.centre(x);
       const across = half * Math.sqrt(1 + river.slope(x) ** 2); // keep the width even through bends
       vertices.push(x, river.water, z - across, x, river.water, z + across);
-      uvs.push(x / 7, (z - across) / 7, x / 7, (z + across) / 7);
+      uvs.push(x / 7, (z - across) / 7, x / 7, (z + across) / 7); shores.push(-1, 1);
       if (i < steps) { const a = i * 2; indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
     }
     const surface = new THREE.BufferGeometry();
     surface.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
     surface.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    surface.setAttribute('aShore', new THREE.Float32BufferAttribute(shores, 1));
     surface.setIndex(indices);
     surface.computeVertexNormals();
     const stream = new THREE.Mesh(surface, water);
@@ -217,27 +236,10 @@ export function createEarth(still: boolean) {
   // The launch pad: a concrete deck, a lattice service tower and floodlights.
   const padGroup = new THREE.Group();
   padGroup.position.copy(pad);
-  const deck = new THREE.Mesh(new THREE.CylinderGeometry(14, 15, 1.2, 48), new THREE.MeshStandardMaterial({ color: '#8b8780', roughness: 0.95 }));
-  deck.position.y = 0.6;
-  deck.receiveShadow = deck.castShadow = true;
-  padGroup.add(deck);
-  const steel = new THREE.MeshStandardMaterial({ color: '#4a4b52', roughness: 0.5, metalness: 0.6 });
-  const tower = new THREE.Group();
-  tower.position.set(-8, 1.2, -2);
-  [[-1.5, -1.5], [1.5, -1.5], [-1.5, 1.5], [1.5, 1.5]].forEach(([x, z]) => {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.35, 40, 0.35), steel);
-    leg.position.set(x, 20, z); leg.castShadow = true; tower.add(leg);
-  });
-  for (let y = 2; y < 40; y += 3) {
-    [0, Math.PI / 2].forEach((turn) => {
-      const brace = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.18, 0.18), steel);
-      brace.position.y = y; brace.rotation.y = turn; brace.rotation.z = 0.7; tower.add(brace);
-    });
-  }
-  const arm = new THREE.Mesh(new THREE.BoxGeometry(5.5, 0.6, 1), steel);
-  arm.position.set(3.6, 28, 0);
-  tower.add(arm);
-  padGroup.add(mergeStatic(tower));
+  const launch = launchPad();
+  padGroup.add(launch.group);
+  // A concrete apron carries the road's end up to the deck.
+  { const apron = new THREE.Mesh(metricBox(ROAD_WIDTH + 1.6, 0.16, 12, 4), castConcrete(0.2)); apron.position.copy(end.position).addScaledVector(end.forward, 4.6).setY(end.position.y + 0.02); apron.lookAt(apron.position.clone().add(end.forward)); apron.receiveShadow = true; scene.add(apron); }
   scene.add(padGroup);
 
   // Street lamps on the street and through campus, sodium-orange before dawn.
@@ -309,17 +311,8 @@ export function createEarth(still: boolean) {
   // Spruce in the street and foothills, broad street trees on campus, sparse on the prairie,
   // none in the badlands (rocks instead). Those near the road are full trees; the rest pictures.
   const random = seeded(19);
-  const boulder = new THREE.IcosahedronGeometry(1, 2);
-  {
-    const points = boulder.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < points.count; i += 1) {
-      const x = points.getX(i); const y = points.getY(i); const z = points.getZ(i);
-      const size = 0.66 + fbm(x * 1.4 + 8, y * 1.4 + z * 2.1 + 8, 3) * 0.7;
-      points.setXYZ(i, x * size * 1.15, y * size * 0.8, z * size);
-    }
-    boulder.computeVertexNormals();
-  }
-  const rocks = new THREE.InstancedMesh(boulder, new THREE.MeshStandardMaterial({ color: '#a8683f', map: sandstone(), roughness: 1 }), 320);
+  const boulder = boulderGeometry(3, 3);
+  const rocks = new THREE.InstancedMesh(boulder, rockMaterial({ tint: '#a4623c' }), 320);
   rocks.castShadow = rocks.receiveShadow = true;
   const density = [0.45, 0.12, 0.35, 0, 0.12];
   const LIMIT = { spruce: 4200, broad: 420 };
@@ -328,15 +321,20 @@ export function createEarth(still: boolean) {
   // No tree may stand between a parked camera (a desktop's, or a phone's, which is further back)
   // and the rover it's looking at.
   const sights = stops.filter((stop) => stop.world === 'earth').flatMap((stop) => [stop.framing, { ...stop.framing, ...stop.tall }].flatMap((framing, i) => {
-    const here = road.frameAt(road.u(stop.at)); const away = Math.cos(framing.pitch) * framing.distance * (i ? 1.45 : 1);
+    const here = road.frameAt(road.u(stop.at < 0 ? road.length + stop.at : stop.at)); const away = Math.cos(framing.pitch) * framing.distance * (i ? 1.45 : 1);
     const eye = here.position.clone().addScaledVector(here.forward, -Math.cos(framing.yaw) * away).addScaledVector(here.right, Math.sin(framing.yaw) * away);
     return [here.position.clone(), here.position.clone().addScaledVector(here.forward, Math.min(30, framing.ahead)).addScaledVector(here.right, Math.max(-12, Math.min(12, framing.toward)))].map((to) => new THREE.Line3(eye, to));
   }));
   const nearest = new THREE.Vector3(); const blocks = (x: number, z: number) => sights.some((sight) => { at.set(x, 0, z); sight.closestPointToPoint(at, true, nearest); return nearest.distanceTo(at) < 6.5 - 2.5 * sight.closestPointToPointParameter(at, true); });
+  // Nothing stands where the camera rides: behind the rover, or along the way to the launch framing.
+  const last = stops.find((stop) => stop.id === 'launch')!; const lens: THREE.Vector3[] = [];
+  const between = (t: number) => ({ yaw: follow.yaw + (last.framing.yaw - follow.yaw) * t, pitch: follow.pitch + (last.framing.pitch - follow.pitch) * t, distance: follow.distance + (last.framing.distance - follow.distance) * t });
+  [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map(between).forEach((view) => { for (let m = 500; m <= road.length + last.at + 2; m += 3) { const here = road.frameAt(road.u(m)); const away = Math.cos(view.pitch) * view.distance; lens.push(here.position.clone().addScaledVector(here.forward, -Math.cos(view.yaw) * away).addScaledVector(here.right, Math.sin(view.yaw) * away)); } });
   for (let attempt = 0; attempt < 60000; attempt += 1) {
     const x = BOARD.centre.x + (random() - 0.5) * BOARD.width * 0.92;
     const z = BOARD.centre.z + (random() - 0.5) * BOARD.depth * 0.92;
     const { distance, metres } = road.nearest(x, z);
+    if (metres > 500 && lens.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 7)) continue;
     if (distance < ROAD_WIDTH + 4 || river.distance(x, z) < river.width / 2 + 4 || flats.some((flat) => Math.hypot(x - flat.at.x, z - flat.at.z) < flat.radius)) continue;
     const weights = biomeWeights(metres);
     const y = land.heightAt(x, z);
@@ -346,7 +344,7 @@ export function createEarth(still: boolean) {
       const steep = Math.max(Math.abs(land.heightAt(x + 2, z) - land.heightAt(x - 2, z)), Math.abs(land.heightAt(x, z + 2) - land.heightAt(x, z - 2)));
       if (rockCount < rocks.count && steep < 1.6 && random() < 0.1) {
         quaternion.setFromEuler(turn.set(random(), random(), random()));
-        rocks.setMatrixAt(rockCount++, matrix.compose(at.set(x, y, z), quaternion, scale.setScalar(s * 1.4)));
+        rocks.setMatrixAt(rockCount++, matrix.compose(at.set(x, y + s * 0.2, z), quaternion, scale.setScalar(s * (0.35 + random() ** 3 * 1.5))));
       }
       continue;
     }
@@ -365,6 +363,18 @@ export function createEarth(still: boolean) {
     });
   }
   rocks.count = rockCount;
+  // Hoodoos on the open ground of the badlands, in loose families.
+  const pillars: { x: number; y: number; z: number; tall: number; turn: number }[] = [];
+  for (let attempt = 0; attempt < 1500 && pillars.length < 64; attempt += 1) {
+    const family = road.beside(535 + random() * 175, (random() < 0.5 ? -1 : 1) * (13 + random() * 46));
+    for (let k = 0; k < 4 && pillars.length < 64; k += 1) {
+      const x = family.x + (random() - 0.5) * 11; const z = family.z + (random() - 0.5) * 11; const tall = 2.4 + random() ** 1.6 * 6.4;
+      if (road.nearest(x, z).distance < 9.5 || flats.some((flat) => Math.hypot(x - flat.at.x, z - flat.at.z) < flat.radius * 0.95) || pillars.some((p) => Math.hypot(p.x - x, p.z - z) < 1.7) || lens.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 9)) continue;
+      if (Math.max(Math.abs(land.heightAt(x + 2, z) - land.heightAt(x - 2, z)), Math.abs(land.heightAt(x, z + 2) - land.heightAt(x, z - 2))) > 2.2 || blocks(x, z)) continue;
+      pillars.push({ x, y: land.heightAt(x, z), z, tall, turn: random() * 6.3 });
+    }
+  }
+  plantHoodoos(scene, pillars);
   scene.add(rocks);
   plantTrees(scene, 'spruce', spruce);
   plantTrees(scene, 'broad', broad);
@@ -438,6 +448,8 @@ export function createEarth(still: boolean) {
 
   const sky = createSky(scene);
   const glowLight = createGlowLight(scene);
+  const cloudSea = createCloudSea(scene, pad);
+  const air = createAir(scene, land.heightAt, still); let seconds = 0;
   // Each stop's live parts run while the rover is near, and once more as it leaves so they can
   // settle (the driveway regrimes, motors spin down).
   const wasActive = new Map<StopId, number>();
@@ -446,6 +458,7 @@ export function createEarth(still: boolean) {
     scene,
     train: sites.train,
     interact(time: number, dt: number, activity: (id: StopId) => number) {
+      seconds = time;
       if (!still) { drift.value = (time * 0.03) % 1000; setWind(time); sky.drift.value = time % 3600; } // the river slides downstream
       sites.tick(time, dt);
       (Object.keys(sites.interactions) as StopId[]).forEach((id) => {
@@ -462,6 +475,7 @@ export function createEarth(still: boolean) {
     heightAt: land.heightAt,
     pad: pad.clone().setY(1.2),
     update(time: number, altitude: number, eye: THREE.Vector3, focus: THREE.Vector3, rocketLit: number) {
+      const time_ = seconds;
       sky.update(time, altitude, eye, focus);
       const lamps = sky.state.lamps;
       lampHead.emissiveIntensity = 0.2 + lamps * 2.4;
@@ -472,7 +486,10 @@ export function createEarth(still: boolean) {
       // From the ground the painted sky has its own clouds; these are for flying through.
       clouds.visible = altitude > 0.015;
       cloudMaterials.forEach((cloud) => { cloud.color.copy(sky.cloudTint); cloud.opacity = 0.92 * smoothstep(0.015, 0.12, altitude); });
+      cloudSea(eye, altitude, sky.sunAt, sky.sunlight, sky.horizon, time_);
       haze.copy(sky.horizon);
+      launch.light(rocketLit);
+      air(time_, time, sky.horizon, lamps);
       tarmac.wet.value = Math.max(0, 1 - time * 1.1);
       lightLamps(focus, lamps, rocketLit);
       glowLight(focus);

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { FLIGHT, type StopId } from '../../data/journey';
 import { closeup } from './closeup';
 import type { createDirector } from './director';
+import { flagWall, type Planted, type Wall } from './flags';
 import { keep, ROCKS, rocks } from './keep';
 import { paints } from './paints';
 import { createPicker, hitbox, hotspots } from './play';
@@ -132,8 +133,27 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
     canvas.animate([{ filter: 'brightness(0.2)' }, { filter: 'brightness(1)' }], { duration: 420, easing: 'ease-out' });
     sound.play('radio');
   };
-  const plant = () => { director.plantFlag(explore.position, rover.coat); keep.set('flag', [explore.position.x, explore.position.z].map((n) => n.toFixed(1)).join(',') + `,${rover.coat}`); sound.play('cloth'); say('Flag planted. It will be here when you come back.'); };
-  { const [x, z, coat] = (keep.get('flag') ?? '').split(','); if (coat && Number.isFinite(+x) && Number.isFinite(+z)) director.plantFlag(new THREE.Vector3(+x, 0, +z), coat in paints ? coat : 'red'); }
+  // Flags are shared: yours goes up at once, then joins the wall if the host takes it.
+  const wallCount = one('x-wall');
+  let mine: Planted | null = null; let busy = false;
+  const hang = (wall: Wall | null) => {
+    if (!wall) return;
+    // Your own newest flag is already standing, so leave its twin out of the crowd.
+    const twin = mine ? wall.flags.findLastIndex((flag) => flag.x === mine!.x && flag.z === mine!.z && flag.coat === mine!.coat) : -1;
+    director.showFlags(wall.flags.filter((_, i) => i !== twin));
+    if (wallCount && wall.total > 0) { wallCount.hidden = false; wallCount.textContent = `${wall.total.toLocaleString('en-CA')} ${wall.total === 1 ? 'flag' : 'flags'} planted by visitors`; }
+  };
+  const plant = () => {
+    if (busy) return;
+    busy = true; setTimeout(() => { busy = false; }, 1500);
+    mine = { x: Math.round(explore.position.x * 10) / 10, z: Math.round(explore.position.z * 10) / 10, coat: rover.coat };
+    director.plantFlag(explore.position, rover.coat); keep.set('flag', `${mine.x.toFixed(1)},${mine.z.toFixed(1)},${mine.coat}`); sound.play('cloth');
+    say('Flag planted. It will be here when you come back.');
+    void flagWall.plant(mine).then((wall) => { if (!wall) return; hang(wall); say(`Flag number ${wall.total.toLocaleString('en-CA')}. Everyone who lands here will see it.`); });
+  };
+  { const [x, z, coat] = (keep.get('flag') ?? '').split(','); if (coat && Number.isFinite(+x) && Number.isFinite(+z)) { mine = { x: +x, z: +z, coat: coat in paints ? coat : 'red' }; director.plantFlag(new THREE.Vector3(+x, 0, +z), mine.coat); } }
+  // Fetched once the page has settled; the Moon is thirteen stops away.
+  setTimeout(() => { void flagWall.load().then(hang); }, 4000);
   one('x-flag')?.addEventListener('click', plant);
   document.querySelectorAll('[data-explore]').forEach((button) => button.addEventListener('click', setOut));
   one('x-leave')?.addEventListener('click', goBack);

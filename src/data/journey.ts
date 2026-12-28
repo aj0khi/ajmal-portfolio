@@ -29,7 +29,7 @@ export interface JourneyStop {
   /** Changes to `framing` on tall screens (phones, portrait tablets), where the card covers
    *  the bottom of the frame: usually a lower aim, so the rover sits higher in the picture. */
   tall?: Partial<Framing>;
-  sky: number; // time of day: 0 pre-dawn, 1 Chinook dawn, 2 morning, 3 noon, 4 dusk
+  sky: number; // time of day: 0 first light, 1 Chinook sunrise, 2 morning, 3 noon, 4 sunset
 }
 
 // Framing rule of thumb: a site on the road's left is seen from the rover's front-right

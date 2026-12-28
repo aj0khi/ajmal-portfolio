@@ -151,6 +151,9 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       rover.object.lookAt(c.copy(here.position).add(here.forward));
       place(rover.object, earth.scene);
       orbit(here, blend([[leaving(f), framingOf(from)], [1 - leaving(f) - arriving(f), follow], [arriving(f), framingOf(to)]]), camPos, camLook);
+      // The swing out to the launch framing is a long one, over a ridge: arc up and across it.
+      if (seg === LAUNCH - 1) camPos.y += Math.sin(arriving(f) * Math.PI) ** 1.5 * 24;
+      camPos.y = Math.max(camPos.y, earth.heightAt(camPos.x, camPos.z) + 1.6);
       result.fov = blended.fov;
       // The miniature blur deepens while driving and eases off when parked at a stop.
       result.tilt = lerp(0.45, 1, Math.sin(f * Math.PI));
@@ -355,5 +358,6 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   };
 
   const plantFlag = (at: THREE.Vector3, coat: string) => moon.plant(at, paints[coat]?.colour || '#d8342c');
-  return { frame, control, plantFlag, explore, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
+  const showFlags = (flags: { x: number; z: number; coat: string }[]) => moon.crowd(flags.map(({ x, z, coat }) => ({ x, z, colour: paints[coat]?.colour || '#d8342c' })));
+  return { frame, control, plantFlag, showFlags, explore, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
 }

@@ -225,3 +225,16 @@ Ajmal asked for more attractions and more to do at each stop, built directly on 
 - **Ten moon rocks** (`keep.ts`): seven by the road, three that need the rover. All ten unlock the gold paint.
 - **Speed:** measured on Ajmal's own laptop (integrated Radeon), the realistic pass ran at 22 fps at the first stop and fell to the low tier. Small lights now share one real light (`world/glow.ts`), noise comes from a texture, the ground skips layers that don't show, grass is drawn only near the camera, and shadows refresh every other frame below the top tier. Quality can also climb back after a hitch. Add `?perf` to the address to read the scene from the console.
 - **Trees keep out of the shot:** none is planted between a stop's camera (desktop or phone) and what it looks at.
+
+## 2026-12-28 (later) — Brighter, and everyone's flags
+
+Ajmal asked for everything still open to be finished, then said the lighting felt like a horror film and was too dark in places.
+
+- **Light** (`world/sky.ts`): all five hours of the trip are bright ones now: sunrise on the street, a gold Chinook arch, a blue morning, noon, a gold and pink sunset. Shade is filled with sky light, so nothing sinks to black. The Moon keeps its black sky but its ground is lit. The northern lights are off, since they need a night sky. The ACES curve gets 20% of its colour back inside the shader chunk (`main.ts`), so every tier has it without another pass.
+- **Page shading** (`journey.css`, `ui.ts`): the black gradient over the left half is gone. The open card sits on a soft navy pool its own size. Links, stop names and the scroll cue have small panes of dark glass. Text was measured against rendered pixels at 1440 and 390 px wide: at least 4.5:1 at the stops sampled.
+- **Badlands** (`world/rock.ts`, `world/shed.ts`, `world/ground.ts`): photographed rock on cliffs, hoodoos and boulders; a steel garage with a workshop inside; gentler hills.
+- **Launch** (`actors/rocket.ts`, `world/pad.ts`, `world/air.ts`): a new rocket and pad, a crane shot over the ridge on the way in, and a sea of cloud that closes over the map as the rocket climbs.
+- **Campus** (`world/city.ts` `roboticsLab`): a cast-concrete and glass lab for WayBionic, a proper loading dock, a framed arcade pavilion.
+- **Moon** (`world/space.ts`): scanned soil, a ribbed dish with a real parabola and its horn at the focus.
+- **Shared flags** (`public/api/flags.php`, `flags.ts`): a planted flag is seen by everyone. It holds a spot and one of seven colours, so there is nothing to moderate. Same-origin JSON only, bounds checked, file locked, 10 a day per address and 600 in all; addresses are kept only as a daily salted hash. Data lives beside the web root in `driveway-data/`. Without PHP the page keeps the visitor's own flag, as before.
+- **WayBionic role** updated to Junior Lead.

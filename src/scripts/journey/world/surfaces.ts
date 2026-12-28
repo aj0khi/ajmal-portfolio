@@ -25,6 +25,14 @@ export function surfaceMaterial(name: SurfaceName, extra: THREE.MeshStandardMate
   return new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: arm, roughness: 1, ...extra });
 }
 
+// The concrete photo is of old brown concrete. Dividing by its average colour leaves the pores
+// and stains and lets a wall be as pale as clean formwork: `light` is the share it reflects.
+export function castConcrete(light: number, extra: THREE.MeshStandardMaterialParameters = {}) {
+  const material = surfaceMaterial('concrete', extra);
+  material.color.setRGB(light / 0.333, (light * 0.985) / 0.308, (light * 0.94) / 0.256);
+  return material;
+}
+
 // A box whose texture coordinates are metres divided by `tile`, on every face alike.
 export function metricBox(w: number, h: number, d: number, tile = 1) {
   const geometry = new THREE.BoxGeometry(w, h, d);

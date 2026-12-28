@@ -18,8 +18,11 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   if (!canvas || !track) throw new Error('journey markup missing');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  // ACES fades bright colours toward white; put a little of the colour back inside the curve
+  // itself, so every tier gets it without another pass over the screen.
+  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('color = ACESOutputMat * color;', 'color = ACESOutputMat * color;\n\tcolor = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.2), vec3(0.0));');
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
+  renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 6000);
@@ -45,7 +48,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   room.dispose();
   const [earthScene, , moonScene] = director.scenes;
   moonScene.environment = environment;
-  moonScene.environmentIntensity = 0.08;
+  moonScene.environmentIntensity = 0.2;
   // On the ground everything is lit by, and reflects, the sky it stands under: the dome is
   // photographed into an environment map, and again whenever the time of day has moved on.
   let skyLight: THREE.WebGLRenderTarget | undefined;

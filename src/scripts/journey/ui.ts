@@ -31,25 +31,26 @@ export function createUi(root: HTMLElement, scroll: JourneyScroll) {
   stopButtons.forEach((button) => button.addEventListener('click', () => scroll.goToStop(Number(button.dataset.go))));
   root.querySelectorAll<HTMLElement>('[data-next]').forEach((button) => button.addEventListener('click', () => scroll.goToStop(Number(button.dataset.next))));
 
-  let shownStop = -1;
+  let shownStop = -1; let shaded = -1; let shadedHeight = 0;
   let lastKm = '';
   return {
     // Returns how present the current card is and how tall it is, so the scene can make room.
     update(flashAmount: number, kilometres: number) {
       const time = scroll.timeline.time();
       let presence = 0;
-      let height = 0;
+      let height = 0; let open = -1;
       cards.forEach((card, i) => {
         const [arrive, leave] = scroll.dwellTimes[i];
         const away = Math.max(0, arrive - time, time - leave);
         const show = 1 - smoothstep(0.06, 0.5, away);
-        if (show > presence) { presence = show; height = heights[i] ?? 0; }
+        if (show > presence) { presence = show; height = heights[i] ?? 0; open = i; }
         if (i === 0) cue?.style.setProperty('--show', show.toFixed(3));
         if (!card) return;
         card.style.setProperty('--show', show.toFixed(3));
         const live = show > 0.5;
         if (card.classList.contains('is-live') !== live) { card.classList.toggle('is-live', live); card.inert = !live; }
       });
+      if (scrim && open >= 0 && (open !== shaded || height !== shadedHeight)) { shaded = open; shadedHeight = height; scrim.style.setProperty('--card-h', String(height)); scrim.style.setProperty('--card-w', String(cards[open]?.offsetWidth ?? 480)); }
       scrim?.style.setProperty('--show', presence.toFixed(3));
       if (flash) flash.style.opacity = flashAmount.toFixed(3);
 
