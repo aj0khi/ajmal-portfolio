@@ -4,7 +4,7 @@
 // which is pure decoration), so any scroll position renders the same frame whichever way you
 // arrive. Three kinds of segment: a drive on Earth, the flight, and a drive on the Moon.
 import * as THREE from 'three';
-import { FLIGHT, flight, follow, odometer, stops, type Framing, type StopId } from '../../data/journey';
+import { FLIGHT, ending, flight, follow, odometer, stops, type Framing, type StopId } from '../../data/journey';
 import { createRocket, createSmoke } from './actors/rocket';
 import { createRover } from './actors/rover';
 import { createEarth } from './world/earth';
@@ -33,7 +33,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   const rover = createRover();
   const rocket = createRocket();
   const smoke = createSmoke(700, 0xd9cfc8, 0xffb36b);
-  const dust = createSmoke(400, 0x8c877f, 0xb5ab9c);
+  const dust = createSmoke(400, 0x8c877f, 0xb5ab9c, 0.35);
   earth.scene.add(smoke.object);
   moon.scene.add(dust.object);
 
@@ -95,7 +95,8 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   const activity = (id: StopId) => 1 - smoothstep(0.15, 0.6, Math.abs(position - (stopIndex.get(id) ?? -9)));
 
   // `pointer` is the cursor in -1..1 screen space (null when there's no hover pointer).
-  const frame = (p: number, time: number, dt: number, camera: THREE.PerspectiveCamera, pointer: { x: number; y: number } | null) => {
+  // `arrived` is how far the page's ending has scrolled up over the last stop, 0..1.
+  const frame = (p: number, time: number, dt: number, camera: THREE.PerspectiveCamera, pointer: { x: number; y: number } | null, arrived = 0) => {
     position = p;
     // Tall screens see less sideways, so every framing stands further back there, and some
     // stops re-aim (see `tall` in the stop data) to keep the rover above the card.
@@ -141,7 +142,8 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       rover.object.lookAt(c.copy(here.position).add(here.forward));
       place(rover.object, moon.scene);
       // The landing pose is a fixed shot, so blend it by position into the rover rig.
-      orbit(here, blend([[1 - arriving(f), follow], [arriving(f), framingOf(to)]]), camPos, camLook);
+      const outro = arriving(f) * smoothstep(0, 1, arrived);
+      orbit(here, blend([[1 - arriving(f), follow], [arriving(f) - outro, framingOf(to)], [outro, tall ? ending.tall : ending.framing]]), camPos, camLook);
       const settle = leaving(f);
       camPos.lerp(landedPose.position, settle);
       camLook.lerp(landedPose.look, settle);
@@ -206,7 +208,8 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       result.flash = smoothstep(flight.cloudsIn, flight.toSpace, f);
       result.scene = earth.scene;
       result.km = padKm + (odometer.orbit - padKm) * climb;
-      nozzle.copy(rocketAt);
+      // In flight the smoke forms at the flame's tail, so it never hides the flame itself.
+      nozzle.copy(rocketAt).add(c.set(0, -Math.min(15, Math.max(0, height - 4) * 0.5), 0));
       smoke.update(dt, thrust * (height < 120 ? 320 : 70), nozzle, pad.y, 16);
       smoked = true;
     } else if (f < flight.toMoon) {

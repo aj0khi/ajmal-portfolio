@@ -51,6 +51,41 @@ export const softDot = (() => {
   };
 })();
 
+// Billows cut out of fractal noise, for clouds and smoke: solid in the middle, ragged at the
+// edge, brighter where a billow faces up. Alpha is the density, the grey is the shading.
+const billow = (width: number, height: number, seed: number, scale: number, ragged: number) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = width; canvas.height = height;
+  const context = canvas.getContext('2d')!;
+  const density = new Float32Array(width * height);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const u = (x / width) * 2 - 1; const v = (y / height) * 2 - 1;
+      const n = fbm((x / height) * scale + seed * 17.3, (y / height) * scale + seed * 9.1, 5);
+      density[y * width + x] = 1 - Math.hypot(u, v) * 1.12 + (n - 0.5) * ragged;
+    }
+  }
+  const image = context.createImageData(width, height);
+  const above = Math.round(height * 0.07);
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = y * width + x;
+      const upward = density[i] - density[Math.max(0, y - above) * width + x];
+      const shade = 255 * clamp(0.76 + upward * 1.1, 0.42, 1);
+      const rim = 1 - smoothstep(0.8, 0.98, Math.max(Math.abs((x / width) * 2 - 1), Math.abs((y / height) * 2 - 1))); // never a hard square edge
+      image.data[i * 4] = image.data[i * 4 + 1] = image.data[i * 4 + 2] = shade;
+      image.data[i * 4 + 3] = 255 * smoothstep(0.08, 0.62, density[i]) * rim;
+    }
+  }
+  context.putImageData(image, 0, 0);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+};
+const once = <T>(make: () => T) => { let made: T | undefined; return () => (made ??= make()); };
+export const cloudPuffs = once(() => [1, 2, 3, 4].map((seed) => billow(256, 128, seed, 3.2, 1.7)));
+export const smokePuff = once(() => billow(128, 128, 6, 3.4, 1.1));
+
 // A star field on a sphere, drawn as fixed-size points so stars stay pin-sharp at any zoom.
 export function starField(count: number, radius: number, seed = 3) {
   const random = seeded(seed);
@@ -163,7 +198,9 @@ export function atmosphere(radius: number, color: THREE.ColorRepresentation, pow
       uniform vec3 uColor; uniform float uPower; uniform float uStrength;
       varying vec3 vNormal; varying vec3 vView;
       void main() {
-        float rim = pow(1.0 - max(dot(vNormal, vView), 0.0), uPower);
+        // Clamped at both ends: dead centre the dot can round to just over 1, and pow() of a
+        // negative is not a number, which bloom then spreads into a black frame.
+        float rim = pow(1.0 - clamp(dot(vNormal, vView), 0.0, 1.0), uPower);
         gl_FragColor = vec4(uColor * rim * uStrength, rim);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

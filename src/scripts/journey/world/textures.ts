@@ -234,16 +234,90 @@ export const gravel = () => canvasTexture('gravel', [256, 256], (c, w, h, random
   speckle(c, w, h, random, 800, 0.2);
 });
 
-// Lunar regolith: fine grey grain with tiny fresh craters, for the Moon's ground up close.
-export const regolith = () => canvasTexture('regolith', [256, 256], (c, w, h, random) => {
-  c.fillStyle = '#ececec';
-  c.fillRect(0, 0, w, h);
-  for (let i = 0; i < 90; i += 1) {
-    const x = random() * w; const y = random() * h; const r = 1.5 + random() ** 2 * 7;
-    c.fillStyle = `rgba(0,0,0,${0.1 + random() * 0.12})`;
-    c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.35)';
-    c.beginPath(); c.arc(x - r * 0.15, y - r * 0.15, r, Math.PI * 0.9, Math.PI * 1.8); c.stroke();
+// Draws at every tile edge a shape crosses, so repeating textures have no seams.
+function wrapped(w: number, h: number, x: number, y: number, r: number, draw: (x: number, y: number) => void) {
+  for (const dx of [-w, 0, w]) for (const dy of [-h, 0, h]) {
+    if (x + dx + r > 0 && x + dx - r < w && y + dy + r > 0 && y + dy - r < h) draw(x + dx, y + dy);
   }
-  speckle(c, w, h, random, 5000, 0.22);
+}
+
+// Weathered sandstone: thin bedding lines, blotches and grit, multiplied over the rock's colour.
+export const sandstone = () => canvasTexture('sandstone', [512, 512], (c, w, h, random) => {
+  c.fillStyle = '#ebe7e1';
+  c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 46; i += 1) {
+    const x = random() * w; const y = random() * h; const r = 30 + random() * 90; const tone = random() > 0.55 ? '255,250,240' : '70,40,25';
+    wrapped(w, h, x, y, r, (px, py) => {
+      const blot = c.createRadialGradient(px, py, 0, px, py, r);
+      blot.addColorStop(0, `rgba(${tone},0.13)`); blot.addColorStop(1, `rgba(${tone},0)`);
+      c.fillStyle = blot;
+      c.fillRect(px - r, py - r, r * 2, r * 2);
+    });
+  }
+  // Bedding: broken, slightly wandering lines, with a lit lip under some of them.
+  for (let i = 0; i < 120; i += 1) {
+    const x = random() * w; const y = random() * h; const len = 30 + random() * 130; const sag = (random() - 0.5) * 8; const dark = 0.08 + random() * 0.2;
+    c.lineWidth = 0.8 + random() * 2;
+    wrapped(w, h, x + len / 2, y, len, (px, py) => {
+      const left = px - len / 2;
+      c.strokeStyle = `rgba(60,32,20,${dark})`;
+      c.beginPath(); c.moveTo(left, py); c.quadraticCurveTo(px, py + sag, left + len, py); c.stroke();
+      c.strokeStyle = 'rgba(255,246,230,0.16)';
+      c.beginPath(); c.moveTo(left, py + 2); c.quadraticCurveTo(px, py + sag + 2, left + len, py + 2); c.stroke();
+    });
+  }
+  speckle(c, w, h, random, 9000, 0.13);
 });
+
+// The badlands' rock layers from the ground up (36 m a tile): many thin sandstone beds that
+// drift between ochre, rust and cream, with a few dark seams. Edges are soft, like worn rock.
+export const strata = () => canvasTexture('strata', [4, 512], (c, w, h, random) => {
+  const from = new THREE.Color('#b0704a'); const cream = new THREE.Color('#d8b48c'); const rust = new THREE.Color('#96523a'); const bed = new THREE.Color();
+  let y = 0;
+  while (y < h) {
+    const thick = 5 + random() ** 2 * 34; const lean = random();
+    bed.copy(from).lerp(lean > 0.5 ? cream : rust, Math.abs(lean - 0.5) * 1.5).offsetHSL(0, 0, (random() - 0.5) * 0.05);
+    c.fillStyle = `#${bed.getHexString()}`;
+    c.fillRect(0, y, w, thick + 1);
+    if (random() < 0.16) { c.fillStyle = 'rgba(82,50,42,0.6)'; c.fillRect(0, y, w, 2 + random() * 3); }
+    y += thick;
+  }
+  c.filter = 'blur(1.5px)';
+  c.drawImage(c.canvas, 0, 0);
+  c.filter = 'none';
+});
+
+// Lunar regolith's colour: nearly even grey dust with soft mottling and fine grit. The small
+// craters are relief, not paint: see regolithRelief.
+export const regolith = () => canvasTexture('regolith', [512, 512], (c, w, h, random) => {
+  c.fillStyle = '#dedcd8';
+  c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 40; i += 1) {
+    const x = random() * w; const y = random() * h; const r = 30 + random() * 80; const tone = random() > 0.5 ? '255,255,255' : '40,38,36';
+    wrapped(w, h, x, y, r, (px, py) => {
+      const blot = c.createRadialGradient(px, py, 0, px, py, r);
+      blot.addColorStop(0, `rgba(${tone},0.1)`); blot.addColorStop(1, `rgba(${tone},0)`);
+      c.fillStyle = blot;
+      c.fillRect(px - r, py - r, r * 2, r * 2);
+    });
+  }
+  speckle(c, w, h, random, 14000, 0.16);
+});
+
+// The regolith's height, for a bump map: overlapping small craters, each a bowl inside a raised
+// rim, so the low sun lights one wall and shades the other whichever way it swings.
+export const regolithRelief = () => canvasTexture('regolith-relief', [512, 512], (c, w, h, random) => {
+  c.fillStyle = '#808080';
+  c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 230; i += 1) {
+    const x = random() * w; const y = random() * h; const r = 3 + random() ** 4 * 38; const deep = 0.25 + random() * 0.45;
+    wrapped(w, h, x, y, r * 1.5, (px, py) => {
+      const bowl = c.createRadialGradient(px, py, 0, px, py, r * 1.5);
+      bowl.addColorStop(0, `rgba(0,0,0,${deep})`); bowl.addColorStop(0.35, `rgba(0,0,0,${deep * 0.75})`); bowl.addColorStop(0.6, 'rgba(128,128,128,0)');
+      bowl.addColorStop(0.68, `rgba(255,255,255,${deep * 0.5})`); bowl.addColorStop(1, 'rgba(255,255,255,0)');
+      c.fillStyle = bowl;
+      c.beginPath(); c.arc(px, py, r * 1.5, 0, Math.PI * 2); c.fill();
+    });
+  }
+  speckle(c, w, h, random, 5000, 0.12);
+}, false);

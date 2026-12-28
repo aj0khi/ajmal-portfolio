@@ -188,3 +188,14 @@
 - **Parallax:** the camera drifts a little with the cursor and turns back toward its subject, so near things slide against far ones (hover devices only, eased, off with reduced motion).
 - **Life:** wood smoke from every chimney, a flock of birds wheeling over town (wings beating, gliding now and then), and pools of sodium light on the road under each lamp, fading at dawn.
 - **Trip meter:** hovering or focusing a stop's dot raises its name above it.
+
+## 2026-12-28 — More real, same low-poly style
+
+- **Rock that doesn't streak:** the terrain took its detail from one texture draped from above, which smeared on steep ground. `world/ground.ts` now projects it onto each facet from whichever side that facet faces, and draws the badlands' rock layers per pixel by height.
+- **The Moon is dug, not painted:** real small craters with raised rims along the drive, boulders, relief from a height map instead of drawn-on spots, a finer mesh near the road, nearly black shadows, and the warm grey of the photograph from orbit.
+- **Launch:** clouds and smoke are cut from fractal noise with shaded undersides; the flame is a shader (white core with shock diamonds, turbulent orange shell); smoke near the pad is lit by the engine and in flight forms at the flame's tail.
+- **HVAC Express van:** cut from a side profile, with glass, wheel arches, lights, a roof ladder and the company logo. The Chinook Clean trailer has its name on it, and its work light no longer washes it out.
+- **The ending is live:** "End of the road" scrolls up over the Moon (`--arrive` in `main.ts`, `ending` in `journey.ts`) while the card and trip meter fade. On phones the last stop is framed so the rover and Earth clear the text. The scene now keeps rendering there.
+- **Black flashes fixed:** at the exact centre of Earth the atmosphere shader could take `pow()` of a slightly negative number; bloom spread that one bad pixel into a black frame. The input is clamped, and 67 positions across the journey now render with no invalid pixels.
+- **Cost:** measured on software rendering (no GPU, the worst case) at medium quality, frames take about 5 to 10% longer on Earth stops and 25 to 35% longer on the Moon; loading time is unchanged. Not yet measured on a real phone.
+- All stop photographs and posters re-shot.

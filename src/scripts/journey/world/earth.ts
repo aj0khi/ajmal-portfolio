@@ -4,8 +4,9 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { flight, type StopId } from '../../../data/journey';
-import { fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
+import { cloudPuffs, fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
 import { peaceBridge } from './calgary';
+import { groundMaterial } from './ground';
 import { biomes, biomeWeights, createLand, earthRoad, river, ROAD_WIDTH, type Ridge } from './route';
 import { asphalt as asphaltTexture, concrete, gravel, groundDetail, ripples } from './textures';
 import { buildSites } from './sites';
@@ -48,6 +49,7 @@ export function createEarth(still: boolean) {
   geometry.translate(BOARD.centre.x, 0, BOARD.centre.z);
   const position = geometry.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(position.count * 3);
+  const rockiness = new Float32Array(position.count);
   const grass = biomes.map((biome) => new THREE.Color(biome.grass));
   const dry = biomes.map((biome) => new THREE.Color(biome.dry));
   const rock = new THREE.Color('#7b7166'); const field = new THREE.Color(FIELD);
@@ -60,19 +62,17 @@ export function createEarth(still: boolean) {
     const patch = fbm(x * 0.03 + 9, z * 0.03, 3);
     tint.setRGB(0, 0, 0);
     weights.forEach((w, b) => { if (w > 0) tint.add(mix.copy(grass[b]).lerp(dry[b], patch).multiplyScalar(w)); });
-    // Badlands show their layers: pale and dark bands by height.
-    if (weights[3] > 0) tint.lerp(mix.set(Math.floor(h / 3.5) % 2 ? '#c9875a' : '#9a5534'), weights[3] * smoothstep(1, 4, h));
+    rockiness[i] = weights[3]; // where the material draws the badlands' rock layers
     tint.lerp(rock, smoothstep(34, 60, h) * (1 - weights[3]));
     tint.lerp(field, smoothstep(0.36, 0.5, Math.max(Math.abs(x - BOARD.centre.x) / BOARD.width, Math.abs(z - BOARD.centre.z) / BOARD.depth)));
     colors.set([tint.r, tint.g, tint.b], i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute('aRock', new THREE.BufferAttribute(rockiness, 1));
   geometry.computeVertexNormals();
-  // The landscape's colours come from its vertices; a tiling detail map (about 5 m a tile)
-  // multiplies grain over them, so up close the grass isn't flat paint.
-  const detail = groundDetail();
-  detail.repeat.set(BOARD.width / 5, BOARD.depth / 5);
-  const terrain = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, map: detail, flatShading: true, roughness: 0.95 }));
+  // The landscape's colours come from its vertices; the material multiplies grain over them,
+  // so up close the grass isn't flat paint and the cliffs are layered rock.
+  const terrain = new THREE.Mesh(geometry, groundMaterial());
   terrain.receiveShadow = true;
   scene.add(terrain);
   // The fields beyond the board: a sheet with the board cut out of it (slightly overlapped),
@@ -328,11 +328,12 @@ export function createEarth(still: boolean) {
 
   // The cloud deck the rocket punches through. From the ground it's a high, thin layer.
   const clouds = new THREE.Group();
-  const cloudMaterial = new THREE.SpriteMaterial({ map: softDot(), color: '#ffffff', transparent: true, opacity: 0.85, depthWrite: false, fog: false });
+  const cloudMaterials = cloudPuffs().map((map) => new THREE.SpriteMaterial({ map, color: '#ffffff', transparent: true, opacity: 0.92, depthWrite: false, fog: false }));
   for (let i = 0; i < 90; i += 1) {
-    const sprite = new THREE.Sprite(cloudMaterial);
+    const sprite = new THREE.Sprite(cloudMaterials[i % cloudMaterials.length]);
     sprite.position.set(pad.x + (random() - 0.5) * 1400, flight.cloudDeck + (random() - 0.5) * 50, pad.z + (random() - 0.5) * 1400);
-    sprite.scale.set(220 + random() * 260, 90 + random() * 80, 1);
+    const breadth = 240 + random() * 280;
+    sprite.scale.set(breadth, breadth * (0.42 + random() * 0.14), 1);
     clouds.add(sprite);
   }
   scene.add(clouds);
@@ -366,7 +367,7 @@ export function createEarth(still: boolean) {
       porch.intensity = lamps * 60;
       flood.intensity = rocketLit * 300;
       sites.update(lamps);
-      cloudMaterial.color.copy(sky.cloudTint);
+      cloudMaterials.forEach((cloud) => cloud.color.copy(sky.cloudTint));
       mountain.color.set('#59617a').lerp(haze.copy(sky.horizon), 0.45);
       snow.color.set('#eef1f5').lerp(haze.copy(sky.horizon), 0.3);
       return lamps;

@@ -2,9 +2,9 @@
 // sunlight, silence. The Moon: a cratered landing site at the south pole, where the sun sits
 // on the horizon and every rim throws a long shadow, with Earth hanging in the black sky.
 import * as THREE from 'three';
-import { atmosphere, craterTexture, earthTextures, fbm, seeded, smoothstep, starField } from '../util';
+import { atmosphere, clamp, craterTexture, earthTextures, fbm, seeded, smoothstep, starField } from '../util';
 import { makeRoad } from './route';
-import { regolith } from './textures';
+import { regolith, regolithRelief } from './textures';
 
 const SUN_DIRECTION = new THREE.Vector3(1, 0.28, 0.35).normalize();
 
@@ -80,18 +80,30 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   scene.background = new THREE.Color('#010103');
   scene.add(starField(3200, 2400, 9));
 
-  // Regolith with craters: bowl, raised rim, fine noise. The landing site stays flat.
+  // Regolith with craters: bowl, raised rim, fine noise. The landing site, the rover's way off
+  // the ramp and the road stay flat; everything else is really dug and heaped, so the low sun
+  // does the drawing.
   const random = seeded(23);
-  const craters = Array.from({ length: 46 }, () => ({ x: (random() - 0.5) * 700, z: (random() - 0.5) * 700 - 120, r: 6 + random() ** 2 * 46, depth: 0 }));
+  const start = moonRoad.frameAt(0).position;
+  const ramp = new THREE.Vector2(4.8, 7); // the ramp's foot, where the rover rolls off
+  const rollOut = new THREE.Vector2(start.x, start.z).sub(ramp);
+  const fromPath = (x: number, z: number) => {
+    const along = clamp(((x - ramp.x) * rollOut.x + (z - ramp.y) * rollOut.y) / rollOut.lengthSq());
+    return Math.min(moonRoad.nearest(x, z).distance, Math.hypot(x - ramp.x - rollOut.x * along, z - ramp.y - rollOut.y * along), Math.max(0, Math.hypot(x, z) - 6));
+  };
+  interface Crater { x: number; z: number; r: number; depth: number }
+  const craters: Crater[] = Array.from({ length: 46 }, () => ({ x: (random() - 0.5) * 700, z: (random() - 0.5) * 700 - 120, r: 6 + random() ** 2 * 46, depth: 0 }));
   craters.forEach((crater) => { crater.depth = crater.r * (0.16 + random() * 0.1); });
-  const geometry = new THREE.PlaneGeometry(900, 900, 220, 220);
-  geometry.rotateX(-Math.PI / 2);
-  const position = geometry.attributes.position as THREE.BufferAttribute;
-  const colors = new Float32Array(position.count * 3);
-  for (let i = 0; i < position.count; i += 1) {
-    const x = position.getX(i); const z = position.getZ(i);
-    let h = fbm(x * 0.02, z * 0.02, 4) * 7 + fbm(x * 0.15, z * 0.15, 2) * 0.8;
-    for (const crater of craters) {
+  // Small fresh ones along the drive, never touching it.
+  const near: Crater[] = [];
+  for (let attempt = 0; attempt < 900 && near.length < 110; attempt += 1) {
+    const x = 6 + (random() - 0.5) * 130; const z = -24 + (random() - 0.5) * 130; const r = 1.1 + random() ** 3 * 6.5;
+    if (fromPath(x, z) < r * 1.5 + 2.8 || near.some((other) => Math.hypot(x - other.x, z - other.z) < (r + other.r) * 0.8)) continue;
+    near.push({ x, z, r, depth: r * (0.2 + random() * 0.14) });
+  }
+  const dig = (list: Crater[], x: number, z: number) => {
+    let h = 0;
+    for (const crater of list) {
       const dx = x - crater.x; const dz = z - crater.z;
       const reach = crater.r * 1.8; // past this the rim term is below a millionth of the depth
       if (dx * dx + dz * dz > reach * reach) continue;
@@ -99,19 +111,65 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
       if (d < 1) h -= crater.depth * (1 - d * d);
       h += crater.depth * 0.3 * Math.exp(-(((d - 1) / 0.22) ** 2));
     }
-    h *= smoothstep(18, 46, Math.hypot(x, z)) * smoothstep(4, 16, moonRoad.nearest(x, z).distance);
-    position.setY(i, h);
-    const shade = 0.42 + fbm(x * 0.05 + 4, z * 0.05, 3) * 0.22;
-    colors.set([shade, shade * 0.985, shade * 0.96], i * 3);
+    return h;
+  };
+  const heightAt = (x: number, z: number) => {
+    const far = Math.hypot(x, z);
+    let h = (fbm(x * 0.02, z * 0.02, 4) * 7 + fbm(x * 0.15, z * 0.15, 2) * 0.8 + dig(craters, x, z)) * smoothstep(18, 46, far) * smoothstep(4, 16, moonRoad.nearest(x, z).distance);
+    if (far < 110) h += dig(near, x, z) + (fbm(x * 0.35, z * 0.35, 3) - 0.44) * 0.7 * smoothstep(2.6, 7, fromPath(x, z));
+    return h;
+  };
+  // The grid is fine around the road (under half a metre) and coarse at the horizon.
+  const spread = (t: number) => (0.1 * t + 0.9 * t ** 3) * 450;
+  const geometry = new THREE.PlaneGeometry(2, 2, 220, 220);
+  geometry.rotateX(-Math.PI / 2);
+  const position = geometry.attributes.position as THREE.BufferAttribute;
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  const colors = new Float32Array(position.count * 3);
+  for (let i = 0; i < position.count; i += 1) {
+    const x = spread(position.getX(i)) + 6; const z = spread(position.getZ(i)) - 22;
+    position.setXYZ(i, x, heightAt(x, z), z);
+    uv.setXY(i, x / 13, z / 13); // 13 m a tile
+    const shade = 0.4 + fbm(x * 0.05 + 4, z * 0.05, 3) * 0.24;
+    colors.set([shade, shade * 0.965, shade * 0.91], i * 3); // the warm grey of the photograph from orbit
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
-  // Fine grain and tiny craters over the shaded terrain, about 6 m a tile.
-  const grain = regolith();
-  grain.repeat.set(150, 150);
-  const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, flatShading: true, roughness: 1 }));
+  const dustMap = regolith(); const relief = regolithRelief();
+  dustMap.anisotropy = 4; relief.anisotropy = 1; // a bump map is read three times a pixel
+  const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, map: dustMap, bumpMap: relief, bumpScale: 0.5, roughness: 1 }));
   ground.receiveShadow = ground.castShadow = true;
   scene.add(ground);
+
+  // Boulders, thrown out of the craters: mostly fist-sized, a few up to the rover's height.
+  {
+    const lump = new THREE.IcosahedronGeometry(1, 1);
+    const points = lump.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < points.count; i += 1) {
+      const x = points.getX(i); const y = points.getY(i); const z = points.getZ(i);
+      const size = 0.72 + fbm(x * 1.7 + 8, y * 1.7 + z * 2.3 + 8, 2) * 0.6;
+      points.setXYZ(i, x * size, y * size * 0.78, z * size);
+    }
+    lump.computeVertexNormals();
+    const rocks = new THREE.InstancedMesh(lump, new THREE.MeshStandardMaterial({ color: '#8f8a81', flatShading: true, roughness: 1 }), 300);
+    rocks.castShadow = rocks.receiveShadow = true;
+    const place = new THREE.Object3D();
+    let count = 0;
+    for (let attempt = 0; attempt < 3000 && count < rocks.count; attempt += 1) {
+      const home = attempt % 3 ? near[Math.floor(random() * near.length)] : null; // most lie around a crater
+      const angle = random() * Math.PI * 2; const out = home ? home.r * (0.9 + random() * 1.4) : 8 + random() * 75;
+      const x = (home?.x ?? 6) + Math.cos(angle) * out; const z = (home?.z ?? -22) + Math.sin(angle) * out;
+      const size = 0.07 + random() ** 5 * 1.1;
+      if (fromPath(x, z) < 2.9 + size) continue;
+      place.position.set(x, heightAt(x, z) + size * 0.2, z);
+      place.rotation.set(random() * 0.6, random() * 6.3, random() * 0.6);
+      place.scale.setScalar(size);
+      place.updateMatrix();
+      rocks.setMatrixAt(count++, place.matrix);
+    }
+    rocks.count = count;
+    scene.add(rocks);
+  }
 
   // South-pole light: the sun barely above the horizon.
   const sun = new THREE.DirectionalLight(0xfff3e2, 3.2);
@@ -122,7 +180,9 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   sun.shadow.camera.right = sun.shadow.camera.top = 70;
   sun.shadow.camera.far = 500;
   sun.shadow.bias = -0.0005;
-  scene.add(sun, new THREE.HemisphereLight(0x3a4a7a, 0x0a0a0c, 0.35));
+  sun.shadow.normalBias = 0.04;
+  // No air, so no sky light: shadows are nearly black, with only a trace of earthshine.
+  scene.add(sun, new THREE.HemisphereLight(0x4a5a86, 0x0a0a0c, 0.16));
 
   const earth = makeEarth(26, textures, '/journey/earth-512.webp');
   earth.group.position.set(-150, 92, -430);

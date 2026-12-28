@@ -75,6 +75,102 @@ function signTexture(text: string, colors: { board: string; ink: string }, size:
   return texture;
 }
 
+// The HVAC Express van: a cargo van cut from its side profile, wheel arches and all, with the
+// company's logo on both flanks. Its nose is +z; it stands on y = 0.
+function serviceVan() {
+  const van = new THREE.Group();
+  const HALF = 1.02; // half the body's width, before its bevel
+  const SKIN = HALF + 0.055; // where the side panels sit, just proud of the bevelled body
+  const paint = material('#f1efe9', { roughness: 0.38, metalness: 0.1 });
+  const dark = material('#1b1d23', { roughness: 0.6 });
+  const glass = material('#141b26', { roughness: 0.12, metalness: 0.4 });
+  const seam = material('#a9a8a3');
+  // Shapes are drawn in (forward, up); this stands them up along the van.
+  const upright = (geometry: THREE.BufferGeometry, x = 0) => geometry.rotateY(-Math.PI / 2).translate(x, 0, 0);
+  const add = (geometry: THREE.BufferGeometry, paintwork: THREE.Material, casts = false) => {
+    const mesh = new THREE.Mesh(geometry, paintwork);
+    mesh.castShadow = casts; mesh.receiveShadow = true;
+    van.add(mesh);
+    return mesh;
+  };
+  const AXLES = [-1.72, 1.72]; const ARCH = 0.55; const SILL = 0.42;
+  const body = new THREE.Shape();
+  body.moveTo(-2.66, SILL);
+  AXLES.forEach((z) => { body.lineTo(z - ARCH, SILL); body.absarc(z, SILL, ARCH, Math.PI, 0, true); });
+  ([[2.62, SILL], [2.7, 0.75], [2.66, 1.12], [2.42, 1.32], [1.98, 1.46], [1.32, 2.42], [1.08, 2.54], [-2.56, 2.54], [-2.66, 2.42]] as const).forEach(([z, y]) => body.lineTo(z, y));
+  body.closePath();
+  add(upright(new THREE.ExtrudeGeometry(body, { depth: HALF * 2, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 2, curveSegments: 14 }), HALF), paint, true);
+  // Dark wells, so the arches read as openings.
+  van.add(box(1.9, 0.62, 4.7, dark, 0, 0.66, 0));
+
+  // Windscreen, laid on the slope between the bonnet and the roof.
+  const slope = Math.atan2(0.66, 0.96);
+  const screen = box(1.78, 0.98, 0.03, glass, 0, 1.94, 1.65);
+  screen.position.add(new THREE.Vector3(0, Math.sin(slope), Math.cos(slope)).multiplyScalar(0.055));
+  screen.rotation.x = -slope;
+  van.add(screen);
+
+  const logo = vanLogo();
+  [-1, 1].forEach((side) => {
+    const x = side * SKIN;
+    const panel = (points: [number, number][], paintwork: THREE.Material, proud = 0.004) => {
+      const geometry = upright(new THREE.ShapeGeometry(new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)))), x + side * proud);
+      // Drawn facing -x; the right-hand side needs its triangles turned around.
+      if (side > 0) { const index = geometry.index!; for (let i = 0; i < index.count; i += 3) { const first = index.getX(i); index.setX(i, index.getX(i + 2)); index.setX(i + 2, first); } geometry.computeVertexNormals(); }
+      add(geometry, paintwork);
+    };
+    panel([[0.5, 1.5], [1.84, 1.5], [1.27, 2.3], [0.5, 2.3]], glass); // cab door glass
+    panel([[0.36, 0.5], [0.385, 0.5], [0.385, 2.44], [0.36, 2.44]], seam);
+    panel([[-2.6, 0.98], [2.6, 0.98], [2.6, 1.07], [-2.6, 1.07]], material('#f26a1b', { roughness: 0.45 }));
+    panel([[-1.1, 0.5], [1.1, 0.5], [1.1, 0.62], [-1.1, 0.62]], dark); // the sill's rubbing strip
+    van.add(box(0.03, 0.05, 0.2, dark, x + side * 0.015, 1.3, 0.66)); // door handle
+    van.add(box(0.2, 0.3, 0.1, dark, side * (SKIN + 0.12), 1.68, 1.66)); // mirror
+    const sign = add(new THREE.PlaneGeometry(2.5, 1.15), logo);
+    sign.position.set(side * (SKIN + 0.008), 1.75, -1.12);
+    sign.rotation.y = (side * Math.PI) / 2;
+    // Lights, front and back.
+    van.add(box(0.44, 0.2, 0.08, material('#fff4da', { emissive: '#ffe9bd', emissiveIntensity: 0.7, roughness: 0.2 }), side * 0.76, 1.02, 2.72));
+    van.add(box(0.12, 0.5, 0.06, material('#a01f1a', { emissive: '#a01f1a', emissiveIntensity: 0.4, roughness: 0.3 }), side * 0.95, 1.3, -2.71));
+  });
+  // Grille, bumpers and number plates.
+  van.add(box(0.98, 0.24, 0.06, dark, 0, 1.0, 2.74));
+  [-0.05, 0.05].forEach((y) => van.add(box(0.94, 0.02, 0.08, material('#8f949b', { roughness: 0.3, metalness: 0.7 }), 0, 1 + y, 2.745)));
+  van.add(box(2.14, 0.26, 0.2, dark, 0, 0.55, 2.7), box(2.14, 0.2, 0.18, dark, 0, 0.52, -2.72));
+  [2.81, -2.82].forEach((z) => van.add(box(0.46, 0.14, 0.02, material('#e9e6df'), 0, 0.56, z)));
+  // Wheels: a tyre and a steel hub.
+  AXLES.forEach((z) => [-1, 1].forEach((side) => {
+    ([[0.42, 0.26, '#17181b', 0], [0.25, 0.28, '#a6aab0', 0.005], [0.08, 0.3, '#3a3a40', 0.01]] as const).forEach(([radius, width, colour, out]) => {
+      const wheel = add(new THREE.CylinderGeometry(radius, radius, width, 22), material(colour), true);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(side * (0.94 + out), 0.42, z);
+    });
+  }));
+  // A ladder on the roof bars.
+  [-1.9, -0.4, 0.8].forEach((z) => van.add(box(2, 0.06, 0.07, dark, 0, 2.7, z)));
+  [0.25, 0.75].forEach((x) => van.add(box(0.06, 0.09, 3.7, '#c9ccd0', x, 2.78, -0.65)));
+  for (let z = -2.3; z <= 1.1; z += 0.34) van.add(box(0.5, 0.04, 0.05, '#c9ccd0', 0.5, 2.78, z));
+  return van;
+}
+
+// The company's own logo (white and orange, so it sits on a navy panel), redrawn once it loads.
+function vanLogo() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 640; canvas.height = 294;
+  const context = canvas.getContext('2d')!;
+  const board = () => { context.fillStyle = '#10264a'; context.fillRect(0, 0, 640, 294); };
+  board();
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  new THREE.ImageLoader().load('/journey/logos/hvac-express.webp', (image) => {
+    const fit = Math.min(560 / image.width, 250 / image.height);
+    board();
+    context.drawImage(image, (640 - image.width * fit) / 2, (294 - image.height * fit) / 2, image.width * fit, image.height * fit);
+    texture.needsUpdate = true;
+  }, undefined, () => undefined);
+  return material('#ffffff', { map: texture, roughness: 0.45 });
+}
+
 export function buildSites(scene: THREE.Scene, still: boolean) {
   // Things that keep running wherever the rover is (a lit torch is seen from several stops).
   const always: ((time: number, dt: number) => void)[] = [];
@@ -199,8 +295,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     cleaner.add(mist);
     chinook.add(cleaner);
     // A work light on the trailer, the way crews light a driveway before sunrise.
-    const worklight = new THREE.PointLight(0xfff1dc, 45, 16, 1.4);
-    worklight.position.set(1.2, 3.4, 9);
+    const worklight = new THREE.PointLight(0xfff1dc, 26, 16, 1.4);
+    worklight.position.set(2.4, 4.4, 8.4);
     chinook.add(worklight);
     // The cleaner works in rows across the driveway. Until the visitor takes over it runs as a
     // demo; after that it only cleans while they hold the button.
@@ -236,6 +332,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const trailer = new THREE.Group();
     trailer.add(box(2.2, 1.3, 3.4, '#e9e4d8', 0, 1.15));
     trailer.add(box(1.2, 0.9, 1, '#2b2c31', 0, 2.25, -0.8));
+    const lettering = material('#ffffff', { map: signTexture('Chinook Clean', { board: '#e9e4d8', ink: '#b8281f' }, [768, 224]), roughness: 0.6 });
+    [-1, 1].forEach((side) => { const plate = new THREE.Mesh(new THREE.PlaneGeometry(3, 0.875), lettering); plate.position.set(side * 1.11, 1.2, 0); plate.rotation.y = (side * Math.PI) / 2; trailer.add(plate); });
     const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.5, 18), material('#d8342c'));
     reel.rotation.z = Math.PI / 2;
     reel.position.set(0, 2.1, 0.9);
@@ -266,11 +364,9 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
         fan.rotation.y += spin * dt;
       }
     };
-    const van = new THREE.Group();
-    van.add(box(2.2, 2.3, 5.2, '#f1efe9', 0, 1.55));
-    van.add(box(2.24, 0.9, 1.44, '#2a2d35', 0, 2.1, 1.92)); // the windscreen stands proud of the body, so the faces never fight
-    [-1.7, 1.7].forEach((z) => [-1.12, 1.12].forEach((x) => { const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 14), material('#1e1f23')); wheel.rotation.z = Math.PI / 2; wheel.position.set(x, 0.42, z); van.add(wheel); }));
-    van.position.set(2.2, 0, 9.4);
+    const van = serviceVan();
+    van.position.set(2.2, 0, 9.2);
+    van.rotation.y = -0.18;
     hvac.add(mergeStatic(van));
   }
 

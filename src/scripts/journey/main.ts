@@ -117,6 +117,24 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     return stop;
   };
 
+  // The page below the journey is a window onto the last stop: its text scrolls up over the
+  // live Moon while the stop's card, trip meter and links fade out of its way. `--arrive` runs
+  // 0..1 over that last screen of scroll; the CSS does the rest.
+  const arrival = document.querySelector<HTMLElement>('#arrival');
+  const page = document.documentElement;
+  let arrived = 0;
+  if (arrival) {
+    const arrive = () => {
+      const amount = Math.min(1, Math.max(0, 1 - arrival.getBoundingClientRect().top / innerHeight));
+      arrived = amount;
+      page.style.setProperty('--arrive', amount.toFixed(3));
+      page.classList.toggle('has-arrived', amount > 0.4);
+    };
+    addEventListener('scroll', arrive, { passive: true });
+    addEventListener('resize', arrive);
+    arrive();
+  }
+
   let last = performance.now();
   let ready = false;
   let shift = 0;
@@ -140,7 +158,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
       }
       shown = p;
     }
-    const out = director.frame(p, now / 1000, dt, camera, pointer);
+    const out = director.frame(p, now / 1000, dt, camera, pointer, cuts ? Math.round(arrived) : arrived);
     // Parallax: the camera drifts a little with the cursor and turns back toward what it was
     // looking at, so near things slide against far ones and the model reads as solid. Eased,
     // hover-only, and off with reduced motion.
@@ -195,13 +213,11 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     watch?.reset();
     renderer.setAnimationLoop(on ? frame : null);
   };
-  // Render only while the journey is on screen: not in a hidden tab, not under the page below.
-  let onScreen = true;
-  document.addEventListener('visibilitychange', () => run(onScreen && !document.hidden));
-  new IntersectionObserver(([entry]) => { onScreen = entry.isIntersecting; run(onScreen && !document.hidden); }).observe(track);
+  // Not in a hidden tab. The scene shows behind the whole page, ending included.
+  document.addEventListener('visibilitychange', () => run(!document.hidden));
   // Dev only (stripped from production builds): lets tests and the tuning panel read the scene.
   if (import.meta.env.DEV) Object.assign(window, { __journey: { camera, director, renderer, scroll, tier: () => tierNames[tier] } });
-  run(true);
+  run(!document.hidden);
   // Compile every material's shader for all three scenes up front, off the main thread where
   // the browser can (KHR_parallel_shader_compile). Otherwise each new area compiles its
   // shaders the moment it comes into view, and the drive hitches there.

@@ -39,6 +39,10 @@ export interface JourneyStop {
 const left = (distance = 15, lift = 2.4, pitch = 0.2, toward = -7): Framing => ({ yaw: 2.4, pitch, distance, lift, ahead: 0, toward, fov: 42 });
 const right = (distance = 16, lift = 3, pitch = 0.2, ahead = 6, toward = 7): Framing => ({ yaw: -0.85, pitch, distance, lift, ahead, toward, fov: 42 });
 
+// The end of the paving on tall screens: low and straight behind the rover, which stands right
+// under Earth, so both fit in the strip of scene above the text.
+const endingTall: Framing = { yaw: 0.05, pitch: -0.05, distance: 18, lift: 6.8, ahead: 4, toward: 0, fov: 56 };
+
 export const stops: JourneyStop[] = [
   { id: 'home', name: 'Home', world: 'earth', at: 8, drive: 0, dwell: 1, glide: 0, framing: { yaw: 2.5, pitch: 0.18, distance: 15, lift: 1.8, ahead: 0, toward: 0, fov: 42 }, sky: 0 },
   { id: 'chinook', name: 'Chinook Clean', world: 'earth', at: 40, drive: 1, dwell: 0.8, glide: 1.5, framing: left(12, 0.6, 0.5, -6), sky: 0.25 },
@@ -57,7 +61,7 @@ export const stops: JourneyStop[] = [
   // The landing is framed by the flight storyboard, not the rover rig. A long drive and a
   // slow glide, so one gesture from the pad plays the whole flight at a watchable pace.
   { id: 'southpoint', name: 'SouthPoint', world: 'moon', at: 0, drive: 7.5, dwell: 1, glide: 8, framing: { yaw: 0, pitch: 0, distance: 0, lift: 0, ahead: 0, toward: 0, fov: 42 }, sky: 4 },
-  { id: 'next', name: 'The next wing', world: 'moon', at: 46, drive: 1.3, dwell: 1.2, glide: 2.4, framing: { yaw: 0.55, pitch: 0.1, distance: 13, lift: 7, ahead: 24, toward: -4, fov: 42 }, sky: 4 }
+  { id: 'next', name: 'The next wing', world: 'moon', at: 46, drive: 1.3, dwell: 1.2, glide: 2.4, framing: { yaw: 0.55, pitch: 0.1, distance: 13, lift: 7, ahead: 24, toward: -4, fov: 42 }, tall: endingTall, sky: 4 }
 ];
 
 // The scroll track's height: one screen per unit of drive and dwell, plus the last viewport
@@ -70,6 +74,13 @@ export const FLIGHT = stops.findIndex((stop) => stop.id === 'southpoint');
 
 // How the camera rides behind the rover between stops: a little to its right, looking ahead.
 export const follow: Framing = { yaw: 0.3, pitch: 0.3, distance: 11, lift: 1.2, ahead: 9, toward: 0, fov: 42 };
+
+// Under the page's ending the camera draws back from the last stop, so the parked rover, the
+// survey stakes and Earth all fit beside the closing text.
+export const ending: { framing: Framing; tall: Framing } = {
+  framing: { yaw: 0.42, pitch: 0.2, distance: 17, lift: 3.4, ahead: 14, toward: -1, fov: 44 },
+  tall: { ...endingTall, lift: 5.4 }
+};
 
 // The launch storyboard (docs/09-JOURNEY-PLAN.md, section 2b), as fractions of the
 // launch-to-Moon drive. Every beat is a pure function of this fraction, so scrolling back
