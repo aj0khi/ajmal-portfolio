@@ -37,14 +37,15 @@ export function guessTier(): { tier: Tier; pinned: boolean } {
 
 // Watches frame times and says when to step down. It judges a window of frames by its median,
 // so one-off hitches (a shader compiling as a new scene appears) don't count against it. A
-// window closes after 90 frames or 3 seconds, whichever comes first, so a device managing only
+// window closes after 60 frames or 2 seconds, whichever comes first, so a device managing only
 // a few frames a second is caught quickly too.
 export function frameWatch(onSlow: () => void) {
-  const FRAMES = 90;
-  const SECONDS = 3;
+  const FRAMES = 60;
+  const SECONDS = 2;
   const SLOW = 1 / 38; // seconds per frame: a median under ~38 fps is "slow"
   const samples: number[] = [];
   let elapsed = 0;
+  let slow = 0; // slow windows in a row: one could be another program, two is this page
   let warmup = 2.5; // seconds to ignore after start and after each step down
   const close = () => { samples.length = 0; elapsed = 0; };
   return {
@@ -57,7 +58,8 @@ export function frameWatch(onSlow: () => void) {
       if (samples.length < FRAMES && (elapsed < SECONDS || samples.length < 8)) return;
       const median = [...samples].sort((x, y) => x - y)[samples.length >> 1];
       close();
-      if (median > SLOW) { warmup = 2.5; onSlow(); }
+      slow = median > SLOW ? slow + 1 : 0;
+      if (slow >= 2) { slow = 0; warmup = 2.5; onSlow(); }
     },
     // A paused loop (hidden tab, page scrolled past) resumes with a fresh window.
     reset() { close(); warmup = Math.max(warmup, 0.5); }

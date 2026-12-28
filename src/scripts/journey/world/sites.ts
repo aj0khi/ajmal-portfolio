@@ -14,7 +14,8 @@ import { display, materialMaker, mergeStatic, sans, seeded, softDot } from '../u
 import { banners } from './banner-list';
 import { Glow } from './glow';
 import { bannerPole } from './banners';
-import { calgaryTower, glassLibrary, olympicOval, saddledome, skyline } from './calgary';
+import { calgaryTower, olympicOval, saddledome } from './calgary';
+import { buildCity, campusLibrary, createFireworks } from './city';
 import { earthRoad, river, type Flat } from './route';
 import { buildHouse, roomTexture } from './house';
 import { picture } from './surfaces';
@@ -182,7 +183,8 @@ function vanLogo() {
 
 export function buildSites(scene: THREE.Scene, still: boolean) {
   // Things that keep running wherever the rover is (a lit torch is seen from several stops).
-  const always: ((time: number, dt: number) => void)[] = [];
+  const always: ((time: number, dt: number, lamps: number) => void)[] = [];
+  let dusk = 1; // how dark it is: the street lamps' level
   const flats: Flat[] = [];
   const interactions: Partial<Record<StopId, Interaction>> = {};
   const chimneys: THREE.Vector3[] = [];
@@ -412,28 +414,33 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     flats.push({ at: tower.group.position.clone(), radius: 18 });
     // The torch starts dark; the stop's button lights it, and a second press puts it out.
     let lit = false;
+    // The skyline around it: every tower's lights can be sent up by hand.
+    const city = buildCity(still);
+    scene.add(city.group);
+    city.towers.forEach(({ x, z, radius, height, id, name }) => {
+      flats.push({ at: new THREE.Vector3(x, 0, z), radius: radius + 5 });
+      const grip = hitbox(radius * 1.5, height, radius * 1.5, x, height / 2, z);
+      city.group.add(grip);
+      hotspots.push({ target: grip, stop: 'thread', label: () => `Light ${name.replace(/^./, (c) => c.toLowerCase())}`, lift: height * 0.12, quiet: () => ![0, 3].includes(id), act: () => {
+        city.toggle(id); sound.play('tick');
+        if (city.allOn) party();
+      } });
+    });
+    const fireworks = createFireworks();
+    scene.add(fireworks.object);
+    const party = () => { lit = true; tower.light(true); fireworks.show(new THREE.Vector3(tower.group.position.x + 6, 101, tower.group.position.z - 12), still ? 3 : 8, (what) => sound.play(what)); };
+    const cap = hitbox(26, 46, 26, 0, 160, 0);
+    tower.group.add(cap);
+    hotspots.push({ target: cap, stop: 'thread', label: () => 'Fireworks', lift: 6, act: party });
     interactions.thread = {
-      control: (key) => { if (key === 'torch') { lit = !lit; tower.light(lit); } },
+      control: (key) => {
+        if (key === 'torch') { lit = !lit; tower.light(lit); sound.play(lit ? 'ignite' : 'tick'); }
+        if (key === 'fireworks') party();
+        if (key === 'skyline') { const on = !city.allOn; city.everything(on); sound.play('win'); }
+      },
       update: () => undefined
     };
-    always.push(tower.update);
-    // Downtown towers: two rows set back from the road, leaving the Calgary Tower its own gap.
-    const random = seeded(53);
-    const domeSpot = earthRoad.beside(metresOf('soccer') + 36, 82);
-    const pitchSpot = earthRoad.beside(metresOf('soccer'), 32);
-    const spots: { x: number; z: number; height: number; width: number; depth: number }[] = [];
-    for (let metres = 160; metres < 255; metres += 9) {
-      [-1, 1].forEach((side) => {
-        if (random() < 0.3) return;
-        const at = earthRoad.beside(metres, side * (34 + random() * 70));
-        // Keep clear of the Calgary Tower, the Saddledome and the pitch.
-        if (at.distanceTo(tower.group.position) < 26 || at.distanceTo(domeSpot) < 62 || at.distanceTo(pitchSpot) < 34 || river.distance(at.x, at.z) < 28) return;
-        spots.push({ x: at.x, z: at.z, height: 22 + random() ** 2 * 90, width: 12 + random() * 10, depth: 12 + random() * 10 });
-      });
-    }
-    const city = skyline(spots);
-    scene.add(city.group);
-    spots.forEach((spot) => flats.push({ at: new THREE.Vector3(spot.x, 0, spot.z), radius: Math.max(spot.width, spot.depth) * 0.8 }));
+    always.push((time, dt, lamps) => { tower.update(time, dt, lamps); city.update(time, dt, lamps); fireworks.update(time); });
   }
   // The three road signs alternate sides of the road, so none hides behind the one before it.
   ['Compressors.', 'Nozzles.', 'Joints.'].forEach((word, i) => {
@@ -472,23 +479,25 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     scene.add(mergeStatic(group));
     flats.push({ at, radius: 26 });
     // The library, glass panes in campus colours, beside the gate.
-    const library = glassLibrary();
+    const library = campusLibrary();
     const libraryAt = earthRoad.beside(metresOf('societies') + 4, -30);
     library.position.copy(libraryAt);
     library.lookAt(earthRoad.beside(metresOf('societies') + 4, 0).setY(0));
-    scene.add(mergeStatic(library));
+    scene.add(library);
     flats.push({ at: libraryAt, radius: 24 });
-    // A banner for every team, hackathon and business, two to a pole, on four poles lining the
-    // approach to the gate. The poles alternate sides of the road, and on each side alternate
-    // close and set back, so looking up the road each pair peeks out beside the last. Every
-    // pole turns its banners toward the stop's camera.
-    const viewpoint = earthRoad.beside(metresOf('societies') - 18, 4);
-    const poles = Array.from({ length: Math.ceil(banners.length / 2) }, (_, k) => {
+    // A banner for every team, hackathon and business, two to a pole. The poles are set out from
+    // the parked camera's own point of view (degrees off its line of sight, metres away), two on
+    // each side of the road, so no banner hides behind another, the gate, a lamp or the card.
+    const parked = stops.find((stop) => stop.id === 'societies')!;
+    const view = earthRoad.frameAt(earthRoad.u(parked.at)); const { yaw, pitch, distance, ahead, toward } = parked.framing;
+    const viewpoint = view.position.clone().addScaledVector(view.forward, -Math.cos(yaw) * Math.cos(pitch) * distance).addScaledVector(view.right, Math.sin(yaw) * Math.cos(pitch) * distance);
+    const sight = view.position.clone().addScaledVector(view.forward, ahead).addScaledVector(view.right, toward).sub(viewpoint).setY(0).normalize();
+    flats.push({ at: viewpoint.clone().addScaledVector(sight, -10), radius: 12 }); // no tree between a phone's camera and the gate
+    const settings: [number, number][] = [[-15.2, 22], [-7.3, 22.5], [10.2, 22.5], [18.4, 22]];
+    const poles = settings.map(([degrees, away], k) => {
       const pole = bannerPole(banners.slice(k * 2, k * 2 + 2));
-      const left = k % 2 === 0;
-      const close = k % 4 === 0 || k % 4 === 3;
-      const metres = metresOf('societies') - 2 + k * 4.5;
-      pole.group.position.copy(earthRoad.beside(metres, (left ? -1 : 1) * (close ? 5 : 8)));
+      pole.group.scale.setScalar(0.96);
+      pole.group.position.copy(viewpoint).addScaledVector(sight.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), -degrees * Math.PI / 180), away);
       pole.group.lookAt(viewpoint.x, 0, viewpoint.z);
       scene.add(pole.group);
       // A banner opens its team's story (the dialogs are in the page, in the banners' order).
@@ -496,7 +505,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
         const grip = hitbox(1.1, 2.2, 0.3);
         face.add(grip);
         const which = k * 2 + i;
-        hotspots.push({ target: grip, stop: 'societies', label: () => banners[which].name, quiet: () => which > 1, act: () => dispatchEvent(new CustomEvent('journey:open', { detail: `team-${which}` })) });
+        hotspots.push({ target: grip, stop: 'societies', label: () => banners[which].name, lift: -1.75, act: () => dispatchEvent(new CustomEvent('journey:open', { detail: `team-${which}` })) });
       });
       return pole;
     });
@@ -797,8 +806,9 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     flats,
     shrubs,
     interactions,
-    tick(time: number, dt: number) { always.forEach((run) => run(time, dt)); },
+    tick(time: number, dt: number) { always.forEach((run) => run(time, dt, dusk)); },
     update(lamps: number) {
+      dusk = lamps;
       windowGlass.emissiveIntensity = 0.04 + lamps * 1.5;
       porchLamp.emissiveIntensity = 0.1 + lamps * 5;
     }

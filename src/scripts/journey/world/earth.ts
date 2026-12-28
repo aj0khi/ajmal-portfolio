@@ -44,7 +44,7 @@ export function createEarth(still: boolean) {
     return [from - 2, to + 2];
   })();
   const ridge = (metres: number, side: number, radius: number, height: number): Ridge => ({ at: road.beside(metres, side), radius, height });
-  const ridges = [ridge(116, 62, 46, 21), ridge(400, 56, 42, 15), ridge(518, -44, 40, 70), ridge(602, 46, 36, 60), ridge(708, -40, 40, 66)];
+  const ridges = [ridge(116, 62, 46, 21), ridge(400, 56, 42, 15), ridge(518, -44, 42, 46), ridge(602, 46, 38, 44), ridge(708, -40, 42, 46)];
   const land = createLand(flats, ridges, BOARD);
 
   // Terrain: a smooth mesh, about 2.4 m to a cell.
@@ -457,7 +457,9 @@ export function createEarth(still: boolean) {
       poolMaterial.opacity = lamps * 0.05;
       porch.intensity = lamps * 9;
       sites.update(lamps);
-      cloudMaterials.forEach((cloud) => cloud.color.copy(sky.cloudTint));
+      // From the ground the painted sky has its own clouds; these are for flying through.
+      clouds.visible = altitude > 0.015;
+      cloudMaterials.forEach((cloud) => { cloud.color.copy(sky.cloudTint); cloud.opacity = 0.92 * smoothstep(0.015, 0.12, altitude); });
       haze.copy(sky.horizon);
       tarmac.wet.value = Math.max(0, 1 - time * 1.1);
       lightLamps(focus, lamps, rocketLit);

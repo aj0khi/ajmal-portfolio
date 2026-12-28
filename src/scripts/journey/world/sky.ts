@@ -133,8 +133,10 @@ export function createSky(scene: THREE.Scene) {
 
     const fog = scene.fog as THREE.Fog;
     mixColor(a.fog, b.fog, t, fog.color).lerp(scratch.set(space.fog), up);
-    fog.near = 40 + up * 400;
-    fog.far = 280 + up * 3200;
+    // The air is clearest over downtown, so the skyline stands out.
+    const clear = Math.max(0, 1 - Math.abs(time - 1.2) / 0.7);
+    fog.near = 40 + clear * 70 + up * 400;
+    fog.far = 280 + clear * 190 + up * 3200;
     (stars.material as THREE.PointsMaterial).opacity = Math.max(lerp(a.stars, b.stars, t), up);
     state.lamps = lerp(a.lamps, b.lamps, t);
     state.time = time; state.up = up;
