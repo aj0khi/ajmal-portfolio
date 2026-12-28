@@ -13,10 +13,13 @@ export interface Hotspot {
   label: () => string;
   /** No ring until the pointer or the keyboard finds it. */
   quiet?: () => boolean;
+  /** Part of a game: clickable, but never ringed or labelled. */
+  bare?: boolean;
   /** Where the ring floats, relative to the target. */
   lift?: number;
   ready?: () => boolean;
-  act?: () => void;
+  /** Told where on the target the click landed, in the world. */
+  act?: (point?: THREE.Vector3) => void;
   drag?: { start?: (ray: THREE.Ray) => void; move: (ray: THREE.Ray) => void; end?: () => void };
 }
 
@@ -38,11 +41,13 @@ export function createPicker(holder: HTMLElement, camera: THREE.PerspectiveCamer
   const spots = hotspots.map((spot) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'j-spot';
+    button.className = spot.bare ? 'j-spot is-bare' : 'j-spot';
+    if (spot.bare) button.tabIndex = -1;
     button.innerHTML = '<i></i><span></span>';
     button.hidden = true;
     holder.append(button);
-    button.addEventListener('click', () => { if (!moved) spot.act?.(); });
+    // `detail` is 0 for a keyboard press, which is never the end of a drag.
+    button.addEventListener('click', (event) => { if (event.detail === 0 || !moved) spot.act?.(); });
     return { spot, button, text: button.lastElementChild as HTMLElement, live: false, label: '' };
   });
   type Spot = (typeof spots)[number];
@@ -50,6 +55,7 @@ export function createPicker(holder: HTMLElement, camera: THREE.PerspectiveCamer
   let inside = false; // a hovering pointer over the bare scene
   let hot: Spot | null = null;
   let pressed: Spot | null = null;
+  let landed: THREE.Vector3 | null = null; // where the last press hit it
   let dragging: Spot | null = null;
   let moved = false;
   let downAt = { x: 0, y: 0 };
@@ -58,12 +64,13 @@ export function createPicker(holder: HTMLElement, camera: THREE.PerspectiveCamer
     mouse.set((event.clientX / innerWidth) * 2 - 1, -((event.clientY / innerHeight) * 2 - 1));
     raycaster.setFromCamera(mouse, camera);
   };
+  let struck: THREE.Vector3 | null = null;
   const under = () => {
-    let best: Spot | null = null; let near = Infinity;
+    let best: Spot | null = null; let near = Infinity; struck = null;
     spots.forEach((entry) => {
       if (!entry.live) return;
       const hit = raycaster.intersectObject(entry.spot.target, false)[0];
-      if (hit && hit.distance < near) { near = hit.distance; best = entry; }
+      if (hit && hit.distance < near) { near = hit.distance; best = entry; struck = hit.point; }
     });
     return best as Spot | null;
   };
@@ -87,6 +94,7 @@ export function createPicker(holder: HTMLElement, camera: THREE.PerspectiveCamer
     moved = false;
     downAt = { x: event.clientX, y: event.clientY };
     pressed = find(event);
+    landed = struck?.clone() ?? null;
     if (!pressed?.spot.drag) return;
     dragging = pressed;
     hold(true);
@@ -104,7 +112,7 @@ export function createPicker(holder: HTMLElement, camera: THREE.PerspectiveCamer
       document.documentElement.classList.remove('is-dragging');
     }
     // A press on a ring is the button's own click; a press on the thing itself is handled here.
-    if (event.type === 'pointerup' && from && !moved && !(event.target as Element).closest?.(interface_)) from.spot.act?.();
+    if (event.type === 'pointerup' && from && !moved && !(event.target as Element).closest?.(interface_)) from.spot.act?.(landed ?? undefined);
   };
   addEventListener('pointerup', release);
   addEventListener('pointercancel', release);

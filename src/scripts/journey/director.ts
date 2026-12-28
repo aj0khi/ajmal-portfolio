@@ -7,6 +7,8 @@ import * as THREE from 'three';
 import { FLIGHT, ending, flight, follow, odometer, stops, type Framing, type StopId } from '../../data/journey';
 import { createRocket, createSmoke } from './actors/rocket';
 import { createRover } from './actors/rover';
+import { closeup, type Shot } from './closeup';
+import { paints } from './paints';
 import { createExplore } from './explore';
 import { createEarth } from './world/earth';
 import type { Road, RoadFrame } from './world/route';
@@ -90,6 +92,10 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   // `look` and `tilt` steer the high tier's post-processing: which scene's bloom to use, and
   // how strongly the model-landscape blur applies (full on Earth, none in space).
   const result = { scene: earth.scene, fov: 42, flash: 0, km: 0, look: 'earth' as Look, tilt: 1, thrust: 0, speed: 0 };
+  // The close-up last asked for, and how far the camera has moved into it.
+  let shot: Shot | null = null; let near = 0;
+  // Holding the launch stop's button: how long it's been held, 0..1, and what's been counted.
+  const ignition = { held: false, charge: 0, count: 0 };
   const roverWas = new THREE.Vector3(); // last frame's rover, for its speed (the motor's pitch)
   const groundKm = (m: number) => m * odometer.perMetre;
   const padKm = groundKm(metres(stops[LAUNCH], earth.road));
@@ -188,6 +194,13 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       rocket.object.updateMatrixWorld();
       thrust = range(f, flight.boarded, flight.ignited);
       rampOut = 1 - range(f, flight.boarded, flight.boarded + 0.03);
+      if (f < 0.01 && ignition.held) {
+        ignition.charge = Math.min(1, ignition.charge + dt / 3);
+        const count = ignition.charge >= 1 ? 4 : 1 + Math.floor(ignition.charge * 3);
+        if (count !== ignition.count) { ignition.count = count; dispatchEvent(new CustomEvent('journey:count', { detail: count })); }
+        if (count === 4) ignition.held = false;
+      } else { ignition.charge = Math.max(0, ignition.charge - dt * 0.7); if (!ignition.held && ignition.charge === 0) ignition.count = 0; }
+      thrust = Math.max(thrust, ignition.charge * 0.8);
 
       // The rover drives to the foot of the ramp, climbs it, and disappears into the hatch.
       const board = range(f, 0, flight.boarded);
@@ -315,6 +328,15 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       lamps = earth.update(skyTime, altitude, camPos, rover.object.visible ? rover.object.position : earth.pad, rocketLit);
       if (onEarth) rover.update(lerp(metres(from, earth.road), metres(to, earth.road), f), time, lamps, Math.sin(f * Math.PI) * motion);
     }
+    if (closeup.current && (explore.active || activity(closeup.current.stop) < 0.55)) closeup.leave();
+    if (closeup.current) shot = closeup.current;
+    near = still ? (closeup.current ? 1 : 0) : clamp(near + (closeup.current ? dt : -dt) / 0.85);
+    if (shot && near > 0) {
+      const w = smoothstep(0, 1, near);
+      a.copy(shot.eye).sub(shot.look).multiplyScalar(tall ? 1.5 : 1).add(shot.look);
+      camPos.lerp(a, w); camLook.lerp(shot.look, w);
+      result.fov = lerp(result.fov, shot.fov, w); result.tilt *= 1 - w;
+    }
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     result.thrust = thrust;
@@ -326,9 +348,11 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
 
   // The cards' controls: sliders and buttons talk to whichever stop they belong to.
   const control = (id: StopId, key: string, value: number) => {
+    if (id === 'launch' && key === 'ignite') { ignition.held = value > 0; if (!ignition.held && ignition.count < 4) dispatchEvent(new CustomEvent('journey:count', { detail: 0 })); return; }
     if (id === 'southpoint' || id === 'next') moon.control(key, value);
     else earth.control(id, key, value);
   };
 
-  return { frame, control, explore, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
+  const plantFlag = (at: THREE.Vector3, coat: string) => moon.plant(at, paints[coat]?.colour || '#d8342c');
+  return { frame, control, plantFlag, explore, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
 }

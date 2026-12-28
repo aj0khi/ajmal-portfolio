@@ -276,6 +276,19 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   });
   let sentAt = -Infinity;
 
+  // The visitor's flag: a pole with a cross-bar along the top, because nothing flies in a vacuum.
+  const flag = new THREE.Group(); flag.visible = false; scene.add(flag);
+  const cloth = new THREE.MeshStandardMaterial({ color: '#d8342c', roughness: 0.8, side: THREE.DoubleSide, emissive: '#d8342c', emissiveIntensity: 0.12 });
+  {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.8, 10), grey); pole.position.y = 1.4;
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.35, 8).rotateZ(Math.PI / 2), grey); bar.position.set(0.66, 2.74, 0);
+    const sheet = new THREE.PlaneGeometry(1.3, 0.85, 26, 10); const p = sheet.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i += 1) { const x = p.getX(i); const y = p.getY(i); p.setZ(i, Math.sin(x * 9 + y * 1.5) * 0.045 * (0.5 - y) + Math.sin(x * 4.2) * 0.03); }
+    sheet.computeVertexNormals();
+    const fabric = new THREE.Mesh(sheet, cloth); fabric.position.set(0.68, 2.3, 0);
+    flag.add(pole, bar, fabric); flag.traverse((part) => { part.castShadow = true; });
+  }
+
   // Three of the ten hidden moon rocks need the rover: one down a crater, one hanging over open
   // ground at the top of a hop, one far out on the rim of a big old crater.
   const deep = near.filter((crater) => Math.hypot(crater.x, crater.z) < 62 && Math.hypot(crater.x, crater.z) > 20).sort((a, b) => b.r - a.r)[0];
@@ -289,6 +302,7 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
     surface,
     solids,
     finds,
+    plant(at: THREE.Vector3, colour: string) { flag.position.set(at.x, surface(at.x, at.z), at.z); flag.position.x += 1.9; flag.position.y = surface(flag.position.x, at.z); cloth.color.set(colour); cloth.emissive.set(colour); flag.visible = true; },
     /** Centre the sun's shadows on the free-roaming rover. */
     focus(x: number, z: number) { centre.set(x, z); },
     road: moonRoad,

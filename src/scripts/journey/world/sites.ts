@@ -10,9 +10,12 @@ import { hitbox, hotspots } from '../play';
 import { sound } from '../sound';
 import { moonRock } from './space';
 import { hashChain, motorBus, roverLoop, snakeBoard, waybionicArm, type Sculpture } from '../models/sculptures';
-import { display, materialMaker, mergeStatic, sans, seeded, softDot } from '../util';
+import { display, display as display_, materialMaker, mergeStatic, sans, seeded, softDot } from '../util';
 import { banners } from './banner-list';
+import { arcade, penalties, plasmaBlade, recorder } from './attractions';
 import { Glow } from './glow';
+import { createWeather } from './weather';
+import { closeup, say, type Shot } from '../closeup';
 import { bannerPole } from './banners';
 import { calgaryTower, olympicOval, saddledome } from './calgary';
 import { buildCity, campusLibrary, createFireworks } from './city';
@@ -278,6 +281,9 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
       view.fillStyle = '#cfcbc0';
       view.fillRect(0, 0, W, H);
       if (slabPhoto.complete && slabPhoto.naturalWidth) { view.save(); view.globalAlpha = 0.75; for (let y = 0; y < H; y += 256) for (let x = 0; x < W; x += 256) view.drawImage(slabPhoto, x, y, 256, 256); view.restore(); }
+      // Chalked on the concrete, for whoever washes it.
+      view.save(); view.globalAlpha = 0.82; view.fillStyle = '#2f6fa8'; view.textAlign = 'center'; view.textBaseline = 'middle';
+      view.font = `800 118px ${display_()}`; view.fillText('YOU', W / 2, H * 0.26); view.fillText('MISSED', W / 2, H * 0.42); view.fillText('A SPOT', W / 2, H * 0.58); view.restore();
       view.drawImage(grime, 0, 0);
       // Expansion joints stay dark, washed or not.
       view.fillStyle = 'rgba(38,35,30,0.85)';
@@ -314,6 +320,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     // The cleaner works in rows across the driveway. Until the visitor takes over it runs as a
     // demo; after that it only cleans while they hold the button.
     let progress = 0; let spraying = false; let touched = false;
+    const washed = new Set<number>(); let shone = false; let steering = false;
     const ROWS = 7;
     const placeCleaner = () => {
       const row = Math.min(ROWS - 1, Math.floor(progress * ROWS));
@@ -324,21 +331,42 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
       return { x: (0.1 + u * 0.8) * W, y: v * H };
     };
     placeCleaner();
+    const wash = (x: number, y: number) => {
+      dirt.globalCompositeOperation = 'destination-out';
+      dirt.beginPath(); dirt.arc(x, y, W / ROWS * 0.95, 0, Math.PI * 2); dirt.fill();
+      for (let gx = 0; gx < 8; gx += 1) for (let gy = 0; gy < 14; gy += 1) if (Math.hypot((gx + 0.5) * 64 - x, (gy + 0.5) * 64 - y) < 74) washed.add(gy * 8 + gx);
+      if (washed.size >= 108 && !shone) { shone = true; if (touched) { sound.play('win'); say('Spotless. Chinook Clean would like a word about a job.'); } }
+    };
+    const again = () => { progress = 0; washed.clear(); shone = false; soil(); compose(); placeCleaner(); };
+    // Push the cleaner about by hand.
+    const face = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.1); const spot = new THREE.Vector3(); const was = new THREE.Vector2(-1, -1);
+    const push = (ray: THREE.Ray) => {
+      if (!ray.intersectPlane(face, spot)) return;
+      chinook.worldToLocal(spot);
+      const x = Math.min(1.95, Math.max(-1.95, spot.x - 2.2)); const z = Math.min(3.45, Math.max(-3.45, spot.z - 7.5));
+      cleaner.position.set(2.2 + x, 0.1, 7.5 + z);
+      const px = (x / 4 + 0.5) * W; const py = (z / 7 + 0.5) * H;
+      const steps = was.x < 0 ? 1 : Math.max(1, Math.ceil(Math.hypot(px - was.x, py - was.y) / 24));
+      for (let n = 1; n <= steps; n += 1) wash(was.x < 0 ? px : was.x + ((px - was.x) * n) / steps, was.x < 0 ? py : was.y + ((py - was.y) * n) / steps);
+      was.set(px, py); compose();
+    };
+    const drive = hitbox(4, 0.5, 7, 2.2, 0.2, 7.5); chinook.add(drive);
+    hotspots.push({ target: drive, stop: 'chinook', label: () => 'Drag to wash it yourself', drag: { start: (ray) => { touched = steering = true; was.set(-1, -1); push(ray); }, move: push, end: () => { steering = false; } } });
     interactions.chinook = {
       control: (key, value) => {
-        if (key === 'spray') { spraying = value > 0; touched = true; }
-        if (key === 'reset') { progress = 0; soil(); compose(); placeCleaner(); }
+        if (key === 'spray') { spraying = value > 0; touched = true; if (value > 0 && progress >= 1) again(); }
+        if (key === 'reset') again();
       },
       update: (time, dt, active) => {
-        const working = touched ? spraying : active > 0.6;
+        const working = steering || (touched ? spraying : active > 0.6);
         mist.visible = working;
+        sound.level('spray', active > 0.3 && working && touched ? 0.07 : 0);
         deck.rotation.y = working ? time * 14 : deck.rotation.y;
-        if (active < 0.05 && !touched && progress > 0) { progress = 0; soil(); compose(); }
-        if (!working || progress >= 1) return;
+        if (active < 0.05 && !touched && progress > 0) again();
+        if (steering || !working || progress >= 1) return;
         progress = Math.min(1, progress + dt * 0.08);
         const at = placeCleaner();
-        dirt.globalCompositeOperation = 'destination-out';
-        dirt.beginPath(); dirt.arc(at.x, at.y, W / ROWS * 0.95, 0, Math.PI * 2); dirt.fill();
+        wash(at.x, at.y);
         compose();
       }
     };
@@ -388,13 +416,17 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     for (let i = 0; i < 3; i += 1) { const blade = box(0.22, 0.04, 0.72, '#9ea3a8', 0, 0, 0.36); const arm = new THREE.Group(); arm.rotation.y = (i / 3) * Math.PI * 2; arm.add(blade); fan.add(arm); }
     hvac.add(condenser, guard, fan);
     let setpoint = 21; let spin = 0;
+    const weather = createWeather(earthRoad.beside(metresOf('hvac'), 5));
+    scene.add(weather.object);
     interactions.hvac = {
       control: (key, value) => { if (key === 'setpoint') setpoint = value; },
-      update: (_time, dt, active) => {
+      update: (time, dt, active) => {
         // An illustration, not a model: below about 24°C the cooling side runs, harder the lower it goes.
         const target = active * Math.max(0, 24.5 - setpoint) * 2.2;
         spin += (target - spin) * (1 - Math.exp(-dt * 2));
         fan.rotation.y += spin * dt;
+        const cold = Math.max(0, 19.5 - setpoint) / 3.5; const hot = Math.max(0, setpoint - 23) / 3;
+        weather.update(time, dt, active > 0.02 ? cold - hot : 0, still);
       }
     };
     const van = serviceVan();
@@ -541,21 +573,58 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     bench.add(arm.object);
     bench.position.set(4, 0, 5);
     lab.add(bench);
-    interactions.waybionic = fromSculpture(arm);
+    // Two stands in front of the arm, and a sample to carry between them. Drag the arm's hand: the
+    // joints work out how to follow, and it picks the sample up when it gets there.
+    const stands = [1.7, 6.3].map((x) => { const post = box(0.62, 1.5, 0.62, '#4b4e55', x, 0.75, 7.1); const pad = box(0.74, 0.06, 0.74, material('#2a5f52', { emissive: '#46e0b0', emissiveIntensity: 0.25 }), x, 1.53, 7.1); lab.add(post, pad); return { at: new THREE.Vector3(x, 1.82, 7.1), pad }; });
+    const sample = box(0.44, 0.44, 0.44, material('#d8342c', { roughness: 0.35 }), 1.7, 1.78, 7.1); lab.add(sample);
+    const hand = hitbox(1.1, 1.1, 1.1); lab.add(hand);
+    const plane = new THREE.Plane(); const outward = new THREE.Vector3(); const through = new THREE.Vector3(); const goal = new THREE.Vector3(); const tool = new THREE.Vector3();
+    let held = false; let where = 0; let reaching = false; let delivered = 0;
+    const follow = (ray: THREE.Ray) => {
+      lab.updateWorldMatrix(true, false); outward.set(0, 0, 1).transformDirection(lab.matrixWorld); through.set(0, 0, 7.1).applyMatrix4(lab.matrixWorld);
+      plane.setFromNormalAndCoplanarPoint(outward, through);
+      if (!ray.intersectPlane(plane, goal)) return;
+      lab.worldToLocal(goal); goal.x = Math.min(8, Math.max(0, goal.x)); goal.y = Math.min(5.6, Math.max(1.5, goal.y)); lab.localToWorld(goal);
+      arm.reach(goal);
+    };
+    const let_go = () => { if (held) { held = false; sound.play('grab'); where = Math.abs(sample.position.x - stands[1].at.x) < Math.abs(sample.position.x - stands[0].at.x) ? 1 : 0; } };
+    const bay = (x: number, y: number, z: number) => { lab.updateWorldMatrix(true, false); return lab.localToWorld(new THREE.Vector3(x, y, z)); };
+    const near: Shot = { stop: 'waybionic', eye: bay(3.6, 4.2, 17.5), look: bay(4, 2.6, 6), fov: 36, hint: 'Drag the hand to the red sample, then to the other stand.' };
+    const whole = hitbox(3.4, 4, 2.4, 4, 2.6, 5); lab.add(whole);
+    hotspots.push({ target: whole, stop: 'waybionic', label: () => 'Take the arm', lift: 1.4, ready: () => closeup.current !== near, act: () => { closeup.enter(near); sound.play('servo'); } });
+    hotspots.push({ target: hand, stop: 'waybionic', label: () => (held ? 'Set it on the other stand' : 'Drag me to the red sample'), ready: () => closeup.current === near && arm.tip(tool) !== null, drag: { start: () => { reaching = true; sound.play('servo'); }, move: follow, end: () => { reaching = false; let_go(); arm.reach(null); } } });
+    interactions.waybionic = {
+      control: arm.control,
+      update: (time, dt, active) => {
+        if (closeup.current === near && !reaching) arm.reach(null); // hold still for the visitor's hand
+        arm.update(time, dt, active);
+        if (!arm.tip(tool)) return;
+        lab.worldToLocal(tool); hand.position.copy(tool);
+        if (!held && reaching && tool.distanceTo(sample.position) < 0.55) { held = true; sound.play('grab'); }
+        if (held) {
+          sample.position.lerp(tool.setY(tool.y - 0.24), 0.5);
+          const other = 1 - where;
+          if (sample.position.distanceTo(stands[other].at) < 0.5) { held = false; where = other; reaching = false; delivered += 1; sound.play('win'); say(delivered === 1 ? 'Delivered. That was inverse kinematics, solved as you dragged.' : `Delivered, ${delivered} times now.`); }
+        } else if (sample.position.distanceToSquared(stands[where].at) > 1e-5) sample.position.lerp(stands[where].at, 1 - Math.exp(-dt * 9));
+        stands.forEach(({ pad }, n) => { (pad.material as THREE.MeshStandardMaterial).emissiveIntensity = n !== where ? 0.5 + 0.4 * Math.sin(time * 4) : 0.12; });
+      }
+    };
   }
   // BlackBox: the flight recorder on a cart by the loading dock. Real ones are orange.
   {
     const { group, at } = site(metresOf('blackbox'), 9);
     group.add(box(1.8, 0.12, 1.2, '#55575d', 0, 0.75));
     [-0.7, 0.7].forEach((x) => [-0.45, 0.45].forEach((z) => group.add(box(0.12, 0.62, 0.12, '#55575d', x, 0.37, z))));
-    group.add(box(1.2, 0.9, 0.9, '#ea6a1f', 0, 1.26));
-    group.add(box(1.22, 0.14, 0.92, '#1d1d20', 0, 1.26));
     mergeStatic(group); // the cart, before the animated chain joins it
     const chain = hashChain();
     chain.object.position.y = 1.6;
     chain.object.scale.setScalar(1.5);
     group.add(chain.object);
-    interactions.blackbox = fromSculpture(chain);
+    const smash = recorder(group, chain.object);
+    interactions.blackbox = {
+      control: (key, value) => { chain.control?.(key, value); smash.control?.(key, value); if (key === 'tamper') sound.play('servo'); },
+      update: (time, dt, active) => { chain.update(time, dt, active); smash.update(time, dt, active); }
+    };
     // The loading dock: board-formed concrete, a slatted roll-up door, a hazard-striped
     // bumper along the dock edge and the bay's number.
     const dockWalls = concrete();
@@ -584,22 +653,13 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     lounge.add(box(18, 7, 12, glass, 0, 3.5, -6));
     lounge.add(box(18.4, 0.5, 12.4, '#d9d4c8', 0, 7.2, -6));
     lounge.add(box(18.4, 0.2, 12.4, '#b9b3a6', 0, 0.1, -6));
-    ['#46e0b0', '#ff8a3c', '#8a7dff'].forEach((screen, i) => {
-      const cabinet = new THREE.Group();
-      cabinet.add(box(1.3, 2.3, 1.1, '#1e1f24', 0, 1.15));
-      const face = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.8), material('#000000', { emissive: screen, emissiveIntensity: 1.4 }));
-      face.position.set(0, 1.75, 0.56);
-      face.rotation.x = -0.2;
-      cabinet.add(face);
-      cabinet.position.set(-4 + i * 4, 0.2, -3.5);
-      lounge.add(cabinet);
-    });
+    const machines = arcade(lounge, [[-4, -3.5], [0, -3.5], [4, -3.5]]);
     const table = box(2.4, 0.9, 2.4, '#3a3b40', 0, 0.65, -8.5);
     const snake = snakeBoard();
     snake.object.position.set(0, 1.1, -8.5);
     snake.object.scale.setScalar(1.4);
     lounge.add(table, snake.object);
-    interactions.lounge = fromSculpture(snake);
+    interactions.lounge = { update: (time, dt, active) => { snake.update(time, dt, active); machines(time, dt, active); } };
   }
   // Soccer Intelligence: a pitch with goals and a scoreboard.
   {
@@ -644,6 +704,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     screen.position.set(0, 7, 0.27);
     board.add(screen);
     const xg = { home: 1.6, away: 1.1 };
+    let penaltyScore = '';
     const drawScoreboard = () => {
       const { home, draw, away } = outcomes(xg.home, xg.away);
       score.fillStyle = '#0d0f14';
@@ -661,17 +722,20 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
         score.fillStyle = '#f2a541';
         score.fillText(`${Math.round((share as number) * 100)}%`, 560, y);
       });
+      if (penaltyScore) { score.fillStyle = '#0d0f14'; score.fillRect(0, 216, 680, 34); score.fillStyle = '#46e0b0'; score.font = `600 26px ${sans()}`; score.fillText(penaltyScore, 24, 230); }
       scoreTexture.needsUpdate = true;
     };
     drawScoreboard();
     document.fonts?.ready.then(drawScoreboard, () => undefined);
+    let kicks: Interaction['update'] = () => undefined;
     interactions.soccer = {
       control: (key, value) => { if (key === 'home' || key === 'away') { xg[key] = value; drawScoreboard(); } },
-      update: () => undefined
+      update: (time, dt, active) => kicks(time, dt, active)
     };
     board.position.set(0, 0, -17);
     group.add(board);
     scene.add(mergeStatic(group));
+    kicks = penalties(group, (goals, shots) => { penaltyScore = `Penalties ${goals}/${shots}`; drawScoreboard(); });
     flats.push({ at, radius: 30 });
   }
 
@@ -751,7 +815,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     rover.object.position.set(-1, 0, 0);
     rover.object.scale.setScalar(4.2);
     group.add(rover.object);
-    interactions.mars = fromSculpture(rover);
+    const blade = plasmaBlade(group, new THREE.Vector3(6.5, 0, 3.2), [[4.2, 5.2, 0.8], [8.6, 4.6, 0.95], [6.9, 6.4, 0.6]]);
+    interactions.mars = { update: (time, dt, active) => { rover.update(time, dt, active); blade(time, dt, active); } };
     scene.add(group);
     flats.push({ at, radius: 22 });
   }

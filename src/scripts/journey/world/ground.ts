@@ -5,13 +5,14 @@
 import * as THREE from 'three';
 import { noiseGlsl, noiseMap, surfaceMaps } from './surfaces';
 import { sandstone, strata } from './textures';
+import { season, seasonGlsl } from './weather';
 
 /** Expects vertex colours, and an `aRock` attribute: 0 grass, 1 badlands. */
 export function groundMaterial() {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   const meadow = surfaceMaps('meadow'); const gravel = surfaceMaps('gravel');
   const uniforms = {
-    noiseMap,
+    noiseMap, uSeason: season,
     uMeadow: { value: meadow.map }, uMeadowN: { value: meadow.normalMap }, uGravel: { value: gravel.map }, uGravelN: { value: gravel.normalMap },
     uRock: { value: sandstone() }, uStrata: { value: strata() }
   };
@@ -25,6 +26,7 @@ export function groundMaterial() {
         uniform sampler2D uMeadow, uMeadowN, uGravel, uGravelN, uRock, uStrata;
         varying float vRock; varying vec3 vGround; varying vec3 vUpright;
         ${noiseGlsl}
+        ${seasonGlsl}
         vec3 dGx, dGy; // how the ground position changes across a pixel, for lookups inside branches
         vec4 look(sampler2D map, vec2 at, vec2 dx, vec2 dy, float tile) { return textureGrad(map, at / tile, dx / tile, dy / tile); }
         // From above, and from each side only where the slope lets that side show.
@@ -47,6 +49,12 @@ export function groundMaterial() {
         vec3 turf = mix(across(uMeadow, 2.6, blend), across(uMeadow, 7.3, blend), 0.25 + 0.5 * drift);
         float light = dot(turf, vec3(0.3, 0.59, 0.11)) / 0.085;
         lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.38) * broad;
+        if (abs(uSeason.z) > 0.0) {
+          vec3 undo = 1.0 / max(vColor.rgb, vec3(0.05)); // the vertex colours are multiplied in after this
+          float here = seasonNear(vGround.xz); float lie = fbm3(vGround.xz * 0.6);
+          lawn = mix(lawn, undo * vec3(0.8, 0.84, 0.92) * (0.86 + 0.2 * lie), here * smoothstep(0.0, 0.35, max(uSeason.z, 0.0) * 1.35 - (1.0 - lie)) * smoothstep(0.5, 0.8, upright.y));
+          lawn = mix(lawn, undo * vec3(0.4, 0.28, 0.1) * light * 0.75, here * max(-uSeason.z, 0.0) * 0.85);
+        }
         }
         if (vRock > 0.01) {
         // Badlands: gritty ground, and on the faces the beds, coloured by height.
@@ -114,7 +122,7 @@ export function roadMaterial() {
         diffuseColor.rgb *= 0.52 * (0.8 + worn * 0.45) * (1.0 - tracks * 0.16) * (1.0 - patched * 0.34) * (1.0 - crack * 0.75);
         damp = uWet * smoothstep(0.47, 0.66, fbm2(vRoad.xy * 0.42 + 11.0) + tracks * 0.05);
         diffuseColor.rgb *= 1.0 - damp * 0.45;`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor - tracks * 0.1, 0.0, 1.0), 0.09, damp);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor - tracks * 0.1, 0.0, 1.0), 0.17, damp);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, damp * 0.93));');
   };
   return { material, wet };

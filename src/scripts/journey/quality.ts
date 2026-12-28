@@ -1,6 +1,7 @@
 // Quality tiers. The journey starts at a tier guessed from the device, then watches its own
-// frame rate and steps down (never back up, so it can't flicker between tiers) when frames run
-// slow for a few seconds. `?quality=low|medium|high` pins a tier and turns the watching off.
+// frame rate and steps down when frames run slow for a few seconds. After twenty smooth seconds it
+// tries one step back up, twice at most, so a passing hitch doesn't cost the visit its picture
+// and the quality can't seesaw. `?quality=low|medium|high` pins a tier and turns the watching off.
 //
 //   high    post-processing (bloom, tilt-shift, vignette, MSAA), shadows, sharp pixels
 //   medium  shadows and grass, the browser's own antialiasing, a little softer
@@ -39,10 +40,12 @@ export function guessTier(): { tier: Tier; pinned: boolean } {
 // so one-off hitches (a shader compiling as a new scene appears) don't count against it. A
 // window closes after 60 frames or 2 seconds, whichever comes first, so a device managing only
 // a few frames a second is caught quickly too.
-export function frameWatch(onSlow: () => void) {
+export function frameWatch(onSlow: () => void, onSmooth: () => void) {
   const FRAMES = 60;
   const SECONDS = 2;
   const SLOW = 1 / 38; // seconds per frame: a median under ~38 fps is "slow"
+  const SMOOTH = 1 / 57;
+  let calm = 0; let tries = 2;
   const samples: number[] = [];
   let elapsed = 0;
   let slow = 0; // slow windows in a row: one could be another program, two is this page
@@ -59,6 +62,8 @@ export function frameWatch(onSlow: () => void) {
       const median = [...samples].sort((x, y) => x - y)[samples.length >> 1];
       close();
       slow = median > SLOW ? slow + 1 : 0;
+      calm = median < SMOOTH ? calm + 1 : 0;
+      if (calm >= 20 && tries > 0) { calm = 0; tries -= 1; warmup = 1.5; onSmooth(); }
       if (slow >= 2) { slow = 0; warmup = 2.5; onSlow(); }
     },
     // A paused loop (hidden tab, page scrolled past) resumes with a fresh window.

@@ -177,13 +177,13 @@ const DEG = (180 / Math.PI).toFixed(4);
                 <button type="button" class="j-hold" data-control="spray" data-hold>Hold to spray</button>
                 <button type="button" class="j-chip" data-control="reset">Dirty it again</button>
               </div>
-              <p class="j-note">The surface cleaner runs a demo pass until you take over.</p>
+              <p class="j-note">Or drag across the driveway and wash it yourself. There is something written underneath.</p>
             </div>
           ) : null}
           {id === 'hvac' ? (
             <div class="j-controls" style="--i:4">
               <label class="j-slider"><span>Thermostat <b data-readout data-unit="°C"></b></span><input type="range" min="16" max="26" step="0.5" value="21" data-control="setpoint" /></label>
-              <p class="j-note">An illustration, not a model: set it lower and the condenser on the roof spins up.</p>
+              <p class="j-note">An illustration, not a model. Turn it right down, or right up, and watch the street.</p>
               <button type="button" class="j-chip" data-kiosk="kiosk-hvac">Comfort, calculated</button>
             </div>
           ) : null}
@@ -194,14 +194,15 @@ const DEG = (180 / Math.PI).toFixed(4);
                   <label class="j-slider"><span>{joint.label} <b data-readout data-unit="°" data-scale={DEG}></b></span><input type="range" min={joint.min} max={joint.max} step="0.01" value={joint.value} data-control={joint.name} /></label>
                 ))}
               </div>
-              <p class="j-note">Limits come from the team's URDF. The motion test resumes nine seconds after you let go.</p>
+              <p class="j-note">Limits come from the team's URDF. You can also drag the arm's hand in the scene.</p>
               <button type="button" class="j-chip" data-kiosk="kiosk-stale-lab">When fresh data goes stale</button>
             </div>
           ) : null}
           {id === 'blackbox' ? (
             <div class="j-controls" style="--i:4">
               <div class="j-control-row">
-                <button type="button" class="j-hold" data-control="tamper">Tamper with record 4</button>
+                <button type="button" class="j-hold" data-control="smash">Smash the recorder</button>
+                <button type="button" class="j-chip" data-control="tamper">Tamper with record 4</button>
                 <button type="button" class="j-chip" data-kiosk="kiosk-hash-chain">Change one record</button>
               </div>
               <p class="j-note">The edited record turns amber, then every block after it fails verification.</p>
@@ -234,7 +235,13 @@ const DEG = (180 / Math.PI).toFixed(4);
               <button type="button" class="j-chip" data-kiosk="kiosk-motor-bus">Plan the arm bus</button></div>
           ) : null}
           {id === 'mars' ? (
-            <div class="j-controls" style="--i:4"><button type="button" class="j-chip" data-kiosk="kiosk-rover-sim">Drop an obstacle</button></div>
+            <div class="j-controls" style="--i:4">
+              <div class="j-control-row"><button type="button" class="j-chip" data-kiosk="kiosk-rover-sim">Drop an obstacle</button><a class="j-chip" href={paper.doi} target="_blank" rel="noreferrer">Read the blade preprint</a></div>
+              <p class="j-note">The plasma blade is an illustration. The preprint is a feasibility study; nobody has built one.</p>
+            </div>
+          ) : null}
+          {id === 'launch' ? (
+            <div class="j-controls" style="--i:4"><button type="button" class="j-hold" data-control="ignite" data-hold style="justify-self:start">Hold to ignite</button></div>
           ) : null}
           {id === 'southpoint' ? (
             <div class="j-controls" style="--i:4">
@@ -269,11 +276,14 @@ const DEG = (180 / Math.PI).toFixed(4);
     <div class="j-spots" data-spots></div>
     <p class="j-toast" data-toast role="status"></p>
 
+    <div class="j-closeup" data-closeup inert><p></p><button type="button" class="j-chip">Done</button></div>
+
     <!-- Free roam on the Moon (explore.ts). -->
     <div class="x-hud" data-explore-hud inert>
       <div class="x-top">
         <p class="x-title">Free roam, lunar south pole</p>
         <button type="button" class="j-chip" data-x-leave>Back to the tour</button>
+        <button type="button" class="j-chip x-flag" data-x-flag>Plant a flag</button>
       </div>
       <p class="x-marker x-marker-home" data-x-home hidden><i></i><span></span></p>
       <p class="x-marker x-marker-rock" data-x-rock hidden><i></i><span></span></p>
@@ -282,7 +292,7 @@ const DEG = (180 / Math.PI).toFixed(4);
         <div><dt>m up</dt><dd data-x-height>0.0</dd></div>
         <div><dt>s best jump</dt><dd data-x-air>0.0</dd></div>
       </dl>
-      <p class="x-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive <kbd>Space</kbd> hop, twice for a boost <kbd>Shift</kbd> faster <kbd>H</kbd> horn, drag to look</p>
+      <p class="x-keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> drive <kbd>Space</kbd> hop, twice for a boost <kbd>Shift</kbd> faster <kbd>F</kbd> plant a flag <kbd>H</kbd> horn, drag to look</p>
       <p class="x-credit">Lunar gravity, 1.62 m/s². After the explore mode our team built for SouthPoint.</p>
       <div class="x-stick" data-x-stick><i></i></div>
       <button type="button" class="x-hop" data-x-hop>Hop</button>

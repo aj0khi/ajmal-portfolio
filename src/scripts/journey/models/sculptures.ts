@@ -28,7 +28,8 @@ const smooth = (current: number, target: number, dt: number, rate = 6) => curren
 // and rolls), from the team's description package, converted by `npm run models:arm`.
 const REST = { joint_1: 0.6, joint_2: 0.45, joint_3: 0.95, joint_4: 0.55, joint_5: 0 }; // matches src/data/arm.ts
 
-export function waybionicArm(): Sculpture {
+export interface Reach { reach(target: THREE.Vector3 | null): void; tip(out: THREE.Vector3): THREE.Vector3 | null }
+export function waybionicArm(): Sculpture & Reach {
   const object = new THREE.Group();
   let joints: Awaited<ReturnType<typeof loadUrdf>>['joints'] | undefined;
   loadUrdf('/models/waybionic-arm/waybionic_arm.urdf', '/models/waybionic-arm')
@@ -37,6 +38,7 @@ export function waybionicArm(): Sculpture {
       robot.root.scale.setScalar(3.6);
       object.add(robot.root);
       joints = robot.joints;
+      hand = robot.root.getObjectByName('tool_link');
       // Start in the motion test's resting pose, not bolt upright.
       Object.entries(REST).forEach(([name, angle]) => joints?.get(name)?.set(angle));
     })
@@ -45,8 +47,29 @@ export function waybionicArm(): Sculpture {
   let energy = 0;
   let manualUntil = 0;
   const manual = new Map<string, number>();
+  const angles = new Map<string, number>(Object.entries(REST));
+  const turn = (name: string, angle: number) => { angles.set(name, angle); joints?.get(name)?.set(angle); };
+  let hand: THREE.Object3D | undefined; let goal: THREE.Vector3 | null = null;
+  const tip = new THREE.Vector3(); const pivot = new THREE.Vector3(); const axis = new THREE.Vector3(); const frame = new THREE.Quaternion(); const a = new THREE.Vector3(); const b = new THREE.Vector3();
+  // Cyclic coordinate descent: from the wrist back to the base, each joint turns to swing the
+  // tool as near the goal as it can within its limits. A few passes a frame settle it.
+  const solve = (dt: number) => {
+    if (!joints || !hand || !goal) return;
+    for (let pass = 0; pass < 4; pass += 1) for (const name of ['joint_4', 'joint_3', 'joint_2', 'joint_1']) {
+      const joint = joints.get(name)!;
+      hand.getWorldPosition(tip); joint.motion.getWorldPosition(pivot);
+      joint.motion.parent!.getWorldQuaternion(frame); axis.copy(joint.axis).applyQuaternion(frame).normalize();
+      a.copy(tip).sub(pivot); a.addScaledVector(axis, -a.dot(axis)); b.copy(goal).sub(pivot); b.addScaledVector(axis, -b.dot(axis));
+      if (a.lengthSq() < 1e-4 || b.lengthSq() < 1e-4) continue;
+      const swing = Math.atan2(axis.dot(tip.crossVectors(a, b)), a.dot(b)); const most = dt * 0.9;
+      turn(name, Math.min(joint.upper, Math.max(joint.lower, (angles.get(name) ?? 0) + Math.min(most, Math.max(-most, swing * 0.5)))));
+      joint.motion.updateWorldMatrix(false, true);
+    }
+  };
   return {
     object,
+    reach(target) { if (target && !goal) angles.forEach((_, name) => manual.delete(name)); goal = target; if (!target) { angles.forEach((angle, name) => manual.set(name, angle)); manualUntil = performance.now() + 9000; } },
+    tip(out) { return hand ? hand.getWorldPosition(out) : null; },
     control: (key, value) => {
       manual.set(key, value);
       manualUntil = performance.now() + 9000;
@@ -55,18 +78,19 @@ export function waybionicArm(): Sculpture {
       energy = smooth(energy, wake > 0.5 ? 1 : 0, dt, 2);
       phase += dt * energy;
       if (!joints) return;
+      if (goal) { solve(dt); return; }
       if (performance.now() < manualUntil) {
         // The visitor has the controls; the motion test waits.
-        manual.forEach((angle, name) => joints?.get(name)?.set(angle));
+        manual.forEach((angle, name) => turn(name, angle));
         return;
       }
       // A slow motion test, the kind the ground station runs against the real drives. The wrist
       // roll turns the differential's side gears with it.
-      joints.get('joint_1')?.set(REST.joint_1 + Math.sin(phase * 0.5) * 0.9 * energy);
-      joints.get('joint_2')?.set(REST.joint_2 + Math.sin(phase * 0.7) * 0.35 * energy);
-      joints.get('joint_3')?.set(REST.joint_3 + Math.sin(phase * 0.9 + 1) * 0.45 * energy);
-      joints.get('joint_4')?.set(REST.joint_4 + Math.sin(phase * 1.1 + 2) * 0.5 * energy);
-      joints.get('joint_5')?.set(REST.joint_5 + Math.sin(phase * 1.3) * 1.2 * energy);
+      turn('joint_1', REST.joint_1 + Math.sin(phase * 0.5) * 0.9 * energy);
+      turn('joint_2', REST.joint_2 + Math.sin(phase * 0.7) * 0.35 * energy);
+      turn('joint_3', REST.joint_3 + Math.sin(phase * 0.9 + 1) * 0.45 * energy);
+      turn('joint_4', REST.joint_4 + Math.sin(phase * 1.1 + 2) * 0.5 * energy);
+      turn('joint_5', REST.joint_5 + Math.sin(phase * 1.3) * 1.2 * energy);
     }
   };
 }

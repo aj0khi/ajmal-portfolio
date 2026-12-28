@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { wireControls, wireKiosks } from './controls';
+import { closeup } from './closeup';
 import { createDirector } from './director';
 import { wireExtras } from './extras';
 import type { Loader } from './loader';
@@ -66,7 +67,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   const ui = createUi(root, scroll);
   wireControls(root, director.control);
   wireKiosks(document, scroll.pause);
-  const extras = wireExtras(root, director, camera, canvas, scroll.pause);
+  const extras = wireExtras(root, director, camera, canvas, scroll);
   // The cursor, for the rover's mast at the first stop. Only a hovering pointer counts.
   let pointer: { x: number; y: number } | null = null;
   const hover = matchMedia('(hover: hover) and (pointer: fine)');
@@ -112,12 +113,13 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   };
   applyTier();
   addEventListener('resize', resize);
+  const lost: (() => void)[] = []; // how to undo each step down, latest last
   const watch = start.pinned ? null : frameWatch(() => {
     // Post-processing goes first, then sharpness in steps; the grass and shadows go last.
     if (tier === 2) { tier = 1; applyTier(); }
-    else if (renderer.getPixelRatio() > 0.75) { scale *= 0.82; resize(); }
-    else if (tier > 0) { tier = (tier - 1) as Tier; applyTier(); }
-  });
+    else if (renderer.getPixelRatio() > 0.75) { scale *= 0.82; lost.push(() => { scale /= 0.82; resize(); }); resize(); }
+    else if (tier > 0) { tier = (tier - 1) as Tier; lost.push(() => { tier = (tier + 1) as Tier; applyTier(); }); applyTier(); }
+  }, () => lost.pop()?.());
 
   // Reduced motion: no drives between stops. The scene shows the last stop reached and cuts to
   // the next one as its card comes up (so scene and card change together), with a short fade
@@ -180,7 +182,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     // Parallax: the camera drifts a little with the cursor and turns back toward what it was
     // looking at, so near things slide against far ones and the model reads as solid. Eased,
     // hover-only, and off with reduced motion.
-    const roaming = director.explore.active;
+    const roaming = director.explore.active || closeup.current !== null;
     const aimX = pointer && !cuts && !roaming ? pointer.x : 0;
     const aimY = pointer && !cuts && !roaming ? pointer.y : 0;
     const follow = 1 - Math.exp(-dt * 2.5);

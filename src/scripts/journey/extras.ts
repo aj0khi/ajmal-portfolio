@@ -1,18 +1,21 @@
 // The page's side of the playable parts: the rings over clickable things, the sound switch, the
 // rover's paint shop, the moon-rock count, and the free-roam screen on the Moon.
 import * as THREE from 'three';
-import type { StopId } from '../../data/journey';
+import { FLIGHT, type StopId } from '../../data/journey';
+import { closeup } from './closeup';
 import type { createDirector } from './director';
 import { keep, ROCKS, rocks } from './keep';
 import { paints } from './paints';
 import { createPicker, hitbox, hotspots } from './play';
+import type { JourneyScroll } from './scroll';
 import { sound } from './sound';
 import { clamp } from './util';
 
 type Director = Awaited<ReturnType<typeof createDirector>>;
 type Out = ReturnType<Director['frame']>;
 
-export function wireExtras(root: HTMLElement, director: Director, camera: THREE.PerspectiveCamera, canvas: HTMLElement, pause: (on: boolean) => void) {
+export function wireExtras(root: HTMLElement, director: Director, camera: THREE.PerspectiveCamera, canvas: HTMLElement, scroll: JourneyScroll) {
+  const { pause } = scroll;
   const page = document.documentElement;
   const { explore, rover } = director;
   const one = <T extends HTMLElement>(name: string) => document.querySelector<T>(`[data-${name}]`);
@@ -81,6 +84,32 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
   });
   addEventListener('journey:say', (event) => say((event as CustomEvent<string>).detail));
 
+  // ---------- Close-ups ----------
+  const hint = one('closeup'); let holding = false;
+  closeup.watch((shot) => {
+    page.classList.toggle('is-closeup', Boolean(shot));
+    if (hint) { hint.toggleAttribute('inert', !shot); if (shot) hint.firstElementChild!.textContent = shot.hint; }
+    if (holding !== Boolean(shot?.holds)) { holding = !holding; pause(holding); }
+  });
+  hint?.querySelector('button')?.addEventListener('click', () => closeup.leave());
+  addEventListener('keydown', (event) => {
+    const shot = closeup.current;
+    if (!shot || event.ctrlKey || event.metaKey || event.altKey || document.querySelector('dialog[open]')) return;
+    const key = event.key.toLowerCase();
+    if (key === 'escape') closeup.leave();
+    else if (!shot.key?.(key)) return;
+    event.preventDefault(); event.stopPropagation();
+  }, { capture: true });
+
+  // ---------- The launch button's countdown ----------
+  const igniter = root.querySelector<HTMLElement>('[data-control="ignite"]'); const asks = igniter?.textContent ?? '';
+  addEventListener('journey:count', (event) => {
+    const count = (event as CustomEvent<number>).detail;
+    if (igniter) igniter.textContent = ['', '3', '2', '1', 'Lift-off'][count] || asks;
+    if (count >= 1 && count <= 3) sound.play('beep');
+    if (count === 4) { sound.play('ignite'); scroll.goToStop(FLIGHT); setTimeout(() => { if (igniter) igniter.textContent = asks; }, 4000); }
+  });
+
   // ---------- Free roam on the Moon ----------
   const hud = one('explore-hud');
   const readSpeed = one('x-speed'); const readHeight = one('x-height'); const readAir = one('x-air');
@@ -103,6 +132,9 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
     canvas.animate([{ filter: 'brightness(0.2)' }, { filter: 'brightness(1)' }], { duration: 420, easing: 'ease-out' });
     sound.play('radio');
   };
+  const plant = () => { director.plantFlag(explore.position, rover.coat); keep.set('flag', [explore.position.x, explore.position.z].map((n) => n.toFixed(1)).join(',') + `,${rover.coat}`); sound.play('cloth'); say('Flag planted. It will be here when you come back.'); };
+  { const [x, z, coat] = (keep.get('flag') ?? '').split(','); if (coat && Number.isFinite(+x) && Number.isFinite(+z)) director.plantFlag(new THREE.Vector3(+x, 0, +z), coat in paints ? coat : 'red'); }
+  one('x-flag')?.addEventListener('click', plant);
   document.querySelectorAll('[data-explore]').forEach((button) => button.addEventListener('click', setOut));
   one('x-leave')?.addEventListener('click', goBack);
   const drives = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'shift'];
@@ -111,6 +143,7 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
     const key = event.key.toLowerCase();
     if (key === 'escape') { goBack(); return; }
     if (key === 'h' && !event.repeat) honk();
+    if (key === 'f' && !event.repeat) plant();
     if (event.key === ' ') { event.preventDefault(); if (!event.repeat) explore.hop(); return; }
     if (drives.includes(key)) { event.preventDefault(); explore.key(key, true); }
   });

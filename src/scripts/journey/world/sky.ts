@@ -31,6 +31,7 @@ export function createSky(scene: THREE.Scene) {
     noiseMap,
     uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
     uArch: { value: new THREE.Color() }, uArchStrength: { value: 0 },
+    uAurora: { value: 0 }, uTime: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }
   };
   const dome = new THREE.Mesh(
@@ -45,7 +46,7 @@ export function createSky(scene: THREE.Scene) {
         void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uArch; uniform float uArchStrength;
-        uniform vec3 uSunDir; uniform vec3 uSunColor;
+        uniform vec3 uSunDir; uniform vec3 uSunColor; uniform float uAurora, uTime;
         varying vec3 vDir;
         ${noiseGlsl}
         void main() {
@@ -63,6 +64,19 @@ export function createSky(scene: THREE.Scene) {
           // The lid's underside catches the light of the clear strip below it.
           vec3 billow = uArch * (0.7 + 0.75 * wisp) + uHorizon * smoothstep(0.42, 0.75, wisp) * (0.5 * exp(-max(h - 0.12, 0.0) * 5.0));
           color = mix(color, billow, lid * uArchStrength);
+          // Northern lights over the driveway before sunrise: folded curtains, green at the hem and
+          // violet above, each fold drawn upward from where it meets a flat sheet overhead.
+          if (uAurora > 0.01 && h > 0.05) {
+            vec3 glow = vec3(0.0);
+            for (int k = 0; k < 9; k++) {
+              float rise = float(k) / 9.0; vec2 sheet = dir.xz * (1.0 + rise * 0.55) / (h + 0.18);
+              float fold = fbm3(sheet * 0.55 + vec2(uTime * 0.018, 3.0));
+              float curtain = pow(1.0 - abs(sin((sheet.x * 0.5 + sheet.y * 0.9 + fold * 5.5) * 1.35)), 9.0);
+              float ray = 0.45 + 0.75 * vnoise(vec2((sheet.x - sheet.y) * 9.0 + fold * 14.0, uTime * 0.35));
+              glow += mix(vec3(0.1, 0.95, 0.42), vec3(0.42, 0.16, 0.85), rise) * curtain * ray * (1.0 - rise) * 0.17;
+            }
+            color += glow * uAurora * smoothstep(0.05, 0.3, h) * (1.0 - lid * 0.35);
+          }
           float sun = max(dot(dir, uSunDir), 0.0);
           color += uSunColor * (pow(sun, 6.0) * 0.28 + pow(sun, 900.0) * 2.0) * (1.0 - lid * uArchStrength * 0.8);
           gl_FragColor = vec4(color, 1.0);
@@ -140,11 +154,12 @@ export function createSky(scene: THREE.Scene) {
     (stars.material as THREE.PointsMaterial).opacity = Math.max(lerp(a.stars, b.stars, t), up);
     state.lamps = lerp(a.lamps, b.lamps, t);
     state.time = time; state.up = up;
+    uniforms.uAurora.value = Math.max(0, 1 - time / 0.55) * (1 - up);
     cloudTint.copy(uniforms.uHorizon.value).lerp(scratch.set('#ffffff'), 0.45 + up * 0.4);
 
     dome.position.copy(eye);
     stars.position.copy(eye);
   };
 
-  return { update, state, lightbox, cloudTint, horizon: uniforms.uHorizon.value };
+  return { update, state, lightbox, drift: uniforms.uTime, cloudTint, horizon: uniforms.uHorizon.value };
 }

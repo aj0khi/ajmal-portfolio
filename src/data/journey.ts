@@ -44,7 +44,7 @@ const right = (distance = 16, lift = 3, pitch = 0.2, ahead = 6, toward = 7): Fra
 const endingTall: Framing = { yaw: 0.05, pitch: -0.05, distance: 18, lift: 6.8, ahead: 4, toward: 0, fov: 56 };
 
 export const stops: JourneyStop[] = [
-  { id: 'home', name: 'Home', world: 'earth', at: 8, drive: 0, dwell: 1, glide: 0, framing: { yaw: 2.5, pitch: 0.18, distance: 15, lift: 1.8, ahead: 0, toward: 0, fov: 42 }, sky: 0 },
+  { id: 'home', name: 'Home', world: 'earth', at: 8, drive: 0, dwell: 1, glide: 0, framing: { yaw: 2.5, pitch: 0.15, distance: 15.5, lift: 2.9, ahead: 0, toward: 0, fov: 42 }, sky: 0 },
   { id: 'chinook', name: 'Chinook Clean', world: 'earth', at: 40, drive: 1, dwell: 0.8, glide: 1.5, framing: left(12, 0.6, 0.5, -6), sky: 0.25 },
   { id: 'hvac', name: 'HVAC Express', world: 'earth', at: 92, drive: 1.2, dwell: 0.8, glide: 1.7, framing: right(19, 4.5, 0.2, 3, 2), sky: 0.7 },
   // Downtown: the road signs with the Calgary Tower behind them, then the Saddledome.

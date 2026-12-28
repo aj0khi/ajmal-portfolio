@@ -90,3 +90,15 @@ html.is-exploring .journey { touch-action: none; }
 }
 @media (max-width: 899px), (orientation: portrait) { .j-sound span { display: none; } }
 @media (prefers-reduced-motion: reduce) { .j-spot i::after, .j-sound[aria-pressed='true'] b { animation: none; } }
+
+/* ---------- Close-ups ---------- */
+.j-closeup { display: none; }
+.gl.is-closeup .journey:not(.is-static) .j-closeup { display: flex; align-items: center; gap: 1.2rem; position: fixed; left: 50%; bottom: 1.75rem; z-index: 34; max-width: calc(100% - 2.5rem); padding: 0.6rem 0.6rem 0.6rem 1.2rem; background: rgba(8, 10, 15, 0.82); border: 1px solid var(--line); border-radius: 3px; translate: -50% 0; }
+.j-closeup p { font-size: 0.95rem; }
+.j-closeup button { flex: none; }
+html.is-closeup :is(.j-cards, .trip) { opacity: 0 !important; visibility: hidden; transition: opacity 200ms ease; }
+a.j-chip { display: inline-flex; align-items: center; text-decoration: none; }
+.x-flag { display: none; }
+@media (hover: none), (pointer: coarse) { .x-flag { display: block; } }
+html.is-closeup .j-scrim { opacity: 0 !important; }
+.j-spot.is-bare { visibility: hidden; }

@@ -1,6 +1,7 @@
 // Trees, shrubs and grass. A tree is a barked trunk hung with photographs of real branches
 // (EZ-Tree's, see CREDITS.md): thousands near the road are full meshes in stretches that are
 // drawn only while in view; the ones further off are single pictures that turn to the camera.
+import { season, seasonGlsl } from './weather';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from '../util';
@@ -254,9 +255,9 @@ export function growGrass(scene: THREE.Scene, tufts: Tuft[]) {
   blades.setIndex(index);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uWind = wind;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat gust = sin(uWind * 1.6 + instanceMatrix[3].x * 0.6 + instanceMatrix[3].z * 0.4);\ntransformed.x += gust * position.y * position.y * 0.5;');
+    shader.uniforms.uWind = wind; shader.uniforms.uSeason = season;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform float uWind;\n${seasonGlsl}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat here = seasonNear(instanceMatrix[3].xz);\nvColor.rgb = mix(vColor.rgb, vec3(0.72, 0.77, 0.85), here * max(uSeason.z, 0.0) * smoothstep(0.02, 0.14, position.y));\nvColor.rgb = mix(vColor.rgb, vec3(0.46, 0.34, 0.13), here * max(-uSeason.z, 0.0) * 0.9);\nfloat gust = sin(uWind * 1.6 + instanceMatrix[3].x * 0.6 + instanceMatrix[3].z * 0.4);\ntransformed.x += gust * position.y * position.y * 0.5;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };
   const group = new THREE.Group();

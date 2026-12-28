@@ -434,7 +434,7 @@ export function createEarth(still: boolean) {
   return {
     scene,
     interact(time: number, dt: number, activity: (id: StopId) => number) {
-      if (!still) { drift.value = (time * 0.03) % 1000; setWind(time); } // the river slides downstream
+      if (!still) { drift.value = (time * 0.03) % 1000; setWind(time); sky.drift.value = time % 3600; } // the river slides downstream
       sites.tick(time, dt);
       (Object.keys(sites.interactions) as StopId[]).forEach((id) => {
         const active = activity(id);
