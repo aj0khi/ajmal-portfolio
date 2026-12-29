@@ -2,7 +2,8 @@
 // is set here once, inside three.js's own shader pieces, so every material on every machine gets it
 // without another pass over the screen:
 //   - film: the AgX curve, which lets bright colours pale toward white the way film does instead of
-//     bending them to pure red, yellow and cyan, with a little contrast and a warm-cool split
+//     bending them to pure red, yellow and cyan, with a little contrast and a warm-cool split. Soft
+//     colours (grass, sky, sandstone) get more help than greys or colours that are already strong
 //   - air: haze that thickens with distance and thins with height, bluer far away and brighter
 //     toward the sun, mixed in before the film sees it (three.js adds its fog after)
 //   - pigment: real paint is either strong or bright, never both, so no surface can be
@@ -34,7 +35,10 @@ export function setLook(renderer: THREE.WebGLRenderer) {
   (THREE.ShaderChunk as Record<string, string>).fog_pars_fragment += '\n#if defined( USE_FOG ) && defined( STANDARD )\n\tuniform vec3 airWarm, airSide;\n#endif\n';
 
   swap('tonemapping_pars_fragment', 'color = agxDefaultContrastApprox( color );', /* glsl */ `color = agxDefaultContrastApprox( color );
-	{ vec3 v = pow( max( color, 0.0 ), vec3( 1.5 ) ); float l = dot( v, vec3( 0.2126, 0.7152, 0.0722 ) ); color = max( l + ( v - l ) * 1.42, 0.0 ); }
+	{ vec3 v = pow( max( color, 0.0 ), vec3( 1.5 ) ); float l = dot( v, vec3( 0.2126, 0.7152, 0.0722 ) );
+		float hi = max( v.r, max( v.g, v.b ) ); float pure = ( hi - min( v.r, min( v.g, v.b ) ) ) / max( hi, 1e-4 );
+		float soft = smoothstep( 0.06, 0.2, pure ) * ( 1.0 - smoothstep( 0.42, 0.74, pure ) ) * ( 1.0 - smoothstep( 0.08, 0.26, ( v.b - max( v.r, v.g ) ) / max( hi, 1e-4 ) ) ); // a deep blue sky is strong enough
+		color = max( l + ( v - l ) * ( 1.42 + 0.3 * soft ), 0.0 ); }
 `);
   swap('tonemapping_pars_fragment', 'color = LINEAR_REC2020_TO_LINEAR_SRGB * color;', /* glsl */ `color = LINEAR_REC2020_TO_LINEAR_SRGB * color;
 	{ float l = clamp( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0, 1.0 ); color += mix( vec3( - 0.0015, 0.0006, 0.0052 ), vec3( 0.012, 0.004, - 0.010 ), smoothstep( 0.0, 0.42, l ) ) * ( 1.0 - l * l ); }

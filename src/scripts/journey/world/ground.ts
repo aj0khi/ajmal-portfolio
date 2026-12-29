@@ -81,7 +81,7 @@ export function groundMaterial(board: { centre: THREE.Vector3; width: number; de
         float gritLight = dot(grit, vec3(0.3, 0.59, 0.11)) / 0.23;
         float bed = vGround.y + sin(vGround.x * 0.045 + vGround.z * 0.03) * 1.6 + sin(vGround.z * 0.13 - vGround.x * 0.09) * 0.5 + (fbm2(vGround.xz * 0.35) - 0.5) * 0.9;
         float cliff = smoothstep(0.1, 0.38, 1.0 - upright.y) * smoothstep(0.6, 3.0, vGround.y);
-        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.86); stone = mix(vec3(dot(stone, vec3(0.3, 0.59, 0.11))), stone, 1.02);
+        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.86); stone = mix(vec3(dot(stone, vec3(0.3, 0.59, 0.11))), stone, 1.0 - 0.17 * cliff);
         // Two scales of the same cliff face, traded in broad drifts, so no patch is seen twice.
         float face = 0.0;
         if (cliff > 0.01) {
