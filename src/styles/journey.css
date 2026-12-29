@@ -68,7 +68,9 @@ button { font: inherit; color: inherit; }
 .j-stage { position: fixed; inset: 0; z-index: 0; height: 100vh; height: 100lvh; overflow: hidden; background: var(--asphalt) url('/journey/stills/poster.webp') 50% 50% / cover no-repeat; }
 /* The poster is a photograph of the first stop, so the live scene fades in over its own image. */
 @media (orientation: portrait) { .j-stage { background-image: url('/journey/stills/poster-tall.webp'); } }
-.j-canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 1.4s var(--ease-out); }
+/* Solid black behind the picture: the soft edges of leaves leave the canvas slightly see-through (three.js always
+   makes it so), and the poster underneath showed through them as pale specks. */
+.j-canvas { display: block; width: 100%; height: 100%; background: #000; opacity: 0; transition: opacity 1.4s var(--ease-out); }
 .journey.is-live .j-canvas { opacity: 1; }
 /* The scrim darkens the side of the scene the card sits on, only while a card is showing. */
 .j-scrim { position: absolute; inset: 0; opacity: var(--show, 0); }
