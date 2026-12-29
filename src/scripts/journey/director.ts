@@ -112,7 +112,8 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
 
   // `pointer` is the cursor in -1..1 screen space (null when there's no hover pointer).
   // `arrived` is how far the page's ending has scrolled up over the last stop, 0..1.
-  const frame = (p: number, time: number, dt: number, camera: THREE.PerspectiveCamera, pointer: { x: number; y: number } | null, arrived = 0) => {
+  // `flow` is how fast the scene's own clock is running: 1, or down to 0 while its motion is paused.
+  const frame = (p: number, time: number, dt: number, camera: THREE.PerspectiveCamera, pointer: { x: number; y: number } | null, arrived = 0, flow = 1) => {
     position = p;
     // Tall screens see less sideways, so every framing stands further back there, and some
     // stops re-aim (see `tall` in the stop data) to keep the rover above the card.
@@ -339,7 +340,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     if (result.scene === space.scene) glare[0](rocket.object.position); else if (result.scene === moon.scene) glare[1](lander.active ? rocket.object.position : rover.object.position);
     if (result.scene === earth.scene) {
       earth.interact(time, dt, activity);
-      result.train = still ? 0 : earth.train.update(dt, onEarth ? lerp(metres(from, earth.road), metres(to, earth.road), f) : -99, result.speed);
+      result.train = still ? 0 : earth.train.update(dt * flow, onEarth ? lerp(metres(from, earth.road), metres(to, earth.road), f) : -99, result.speed);
       // The camera never dips into a hill, wherever a framing or blend puts it; the sky dome
       // then follows this frame's camera position, not last frame's.
       camPos.y = Math.max(camPos.y, earth.heightAt(camPos.x, camPos.z) + 2.5);

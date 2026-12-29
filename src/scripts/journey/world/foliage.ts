@@ -6,9 +6,15 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { seeded } from '../util';
 import { cloudShade, cloudShadeGlsl, noiseMap, picture } from './surfaces';
+import { gust, WAY, wind, windGlsl } from './wind';
 
-const wind = { value: 0 };
-export const setWind = (time: number) => { wind.value = time % 3600; };
+
+// Looking toward a low sun, leaves and blades light up from behind. `directLight` still holds the sun
+// here, shadow included, so what stands in shade doesn't glow.
+const glow = (where: string, much: number) => `#if defined(STANDARD) && NUM_DIR_LIGHTS > 0
+  outgoingLight += diffuseColor.rgb * vec3(1.0, 1.05, 0.7) * directLight.color * pow(max(0.0, dot(-normalize(vViewPosition), directLight.direction)), 4.0) * ${where} * ${much.toFixed(2)};
+#endif
+#include <opaque_fragment>`;
 
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -43,6 +49,9 @@ function cards() {
     }
   };
 }
+
+// Hardly any light reaches the trunk once the boughs close round it.
+const shadeTrunk = (g: THREE.BufferGeometry, from: number, to: number, least: number) => { const p = g.attributes.position; const c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i += 1) { const t = Math.min(1, Math.max(0, (p.getY(i) - from) / (to - from))); c.fill(1 - (1 - least) * t * t * (3 - 2 * t), i * 3, i * 3 + 3); } g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); };
 
 // A white spruce, 9 m: whorls of drooping boughs, wide at the skirt, lifting toward the tip.
 export const SPRUCE_HEIGHT = 9;
@@ -83,7 +92,7 @@ export function spruceGeometry(seed: number) {
   // The leader.
   for (let k = 0; k < 3; k += 1) leaves.add(root.set(0, SPRUCE_HEIGHT - 0.75, 0), along.set(0.02, 1, 0.01).normalize(), 0.9, 0.5, k * 1.05, 0, light);
   const trunk = new THREE.CylinderGeometry(0.03, 0.19, SPRUCE_HEIGHT - 0.4, 8, 4, true).translate(0, SPRUCE_HEIGHT / 2 - 0.25, 0);
-  scaleUv(trunk, 1, 7);
+  scaleUv(trunk, 1, 7); shadeTrunk(trunk, 0.3, 1.5, 0.16);
   return { leaves: leaves.build(), trunk };
 }
 
@@ -118,7 +127,7 @@ export function broadGeometry(seed: number) {
     limbs.push(new THREE.CylinderGeometry(0.03, 0.09, span.length(), 6, 1, true).applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UP, span.clone().normalize())).translate((from.x + to.x) / 2, (from.y + to.y) / 2, (from.z + to.z) / 2));
   });
   const trunk = mergeGeometries(limbs)!;
-  scaleUv(trunk, 1, 3);
+  scaleUv(trunk, 1, 3); shadeTrunk(trunk, 2.2, 3.6, 0.34);
   return { leaves: leaves.build(), trunk };
 }
 
@@ -150,29 +159,34 @@ export function leafMaterial(kind: 'spruce' | 'oak' | 'ash') {
 const leafDepth = (leaf: THREE.MeshStandardMaterial) => blowing(new THREE.MeshBasicMaterial({ map: leaf.map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4 }));
 function blowing<T extends THREE.Material>(material: T): T {
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uWind = wind;
+    Object.assign(shader.uniforms, { uWind: wind, uGust: gust, noiseMap });
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uWind;')
+      .replace('#include <common>', `#include <common>\nuniform sampler2D noiseMap;\n${windGlsl}`)
       .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
         #ifdef USE_INSTANCING
           float phase = instanceMatrix[3].x * 0.31 + instanceMatrix[3].z * 0.23;
-          float sway = position.y * position.y * 0.0011;
-          transformed.x += (sin(uWind * 0.9 + phase) * sway * 0.9) + sin(uWind * 2.7 + phase + position.z * 2.0 + position.y) * 0.012;
-          transformed.z += cos(uWind * 0.7 + phase) * sway * 0.6;
+          // The whole tree rocks about once in three seconds, as real spruces do, and leans with a gust;
+          // on top of that each bough nods and its twigs shiver.
+          float blow = gustAt(instanceMatrix[3].xz); float bend = position.y * position.y * 0.0016; float rock_ = sin(uWind * 2.1 / max(0.5, length(instanceMatrix[1].xyz)) + phase);
+          vec2 push = vec2(${WAY[0]}, ${WAY[1]}) * bend * (blow * 1.5 + rock_ * (0.35 + blow * 0.75));
+          float reach = length(position.xz); float nod = sin(uWind * 2.9 + phase + position.y * 1.7 + atan(position.x, position.z) * 2.0) * reach * (0.006 + blow * 0.026);
+          transformed.y += nod; transformed.xz += (vec4(push.x, 0.0, push.y, 0.0) * instanceMatrix).xz / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz) + vec2(sin(uWind * 7.3 + phase + position.y * 9.0), cos(uWind * 6.1 + position.x * 8.0)) * reach * (0.002 + blow * 0.007);
         #endif`);
     shader.fragmentShader = shader.fragmentShader
       // Small mips average thin needles away; put their coverage back so far trees stay full.
       .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.a *= 1.0 + max(0.0, log2(max(length(dFdx(vMapUv)), length(dFdy(vMapUv))) * 1024.0)) * 0.28;')
+      .replace('#include <opaque_fragment>', glow('1.0', 0.13))
       .replace('#include <normal_fragment_begin>', 'float faceDirection = gl_FrontFacing ? 1.0 : -1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };
   return material;
 }
-const barkMaterial = (kind: 'pine' | 'oak') => new THREE.MeshStandardMaterial({ map: picture(`foliage/bark-${kind}`, true), normalMap: picture(`foliage/bark-${kind}-n`, false), roughness: 0.95 });
+const barkMaterial = (kind: 'pine' | 'oak') => new THREE.MeshStandardMaterial({ map: picture(`foliage/bark-${kind}`, true), normalMap: picture(`foliage/bark-${kind}-n`, false), roughness: 0.95, vertexColors: true, color: '#a89a8c' });
 
 // A picture of a tree that turns to face the camera, shaded as if it were round.
 function farMaterial(kind: 'spruce' | 'broad') {
   const material = new THREE.MeshStandardMaterial({ map: picture(`foliage/${kind}-far`, true), alphaTest: 0.4, alphaToCoverage: true, roughness: 0.9 });
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { uWind: wind, uGust: gust, noiseMap });
     shader.vertexShader = shader.vertexShader
       .replace('#include <beginnormal_vertex>', /* glsl */ `
         vec3 stand = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -182,8 +196,10 @@ function farMaterial(kind: 'spruce' | 'broad') {
       .replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal = (viewMatrix * vec4(normalize(rightward * position.x * 0.45 + toEye * 0.5 + vec3(0.0, 0.45, 0.0)), 0.0)).xyz;')
       .replace('#include <project_vertex>', /* glsl */ `
         float tall = length(instanceMatrix[1].xyz); float wide = length(instanceMatrix[0].xyz);
+        stand.xz += vec2(${WAY[0]}, ${WAY[1]}) * position.y * position.y * tall * 0.0016 * (gustAt(stand.xz) * 1.6 + sin(uWind * 2.0 + stand.x * 0.4 + stand.z * 0.3) * 0.35);
         vec4 mvPosition = viewMatrix * vec4(stand + rightward * position.x * wide + vec3(0.0, position.y * tall, 0.0), 1.0);
         gl_Position = projectionMatrix * mvPosition;`)
+      .replace('#include <common>', `#include <common>\nuniform sampler2D noiseMap;\n${windGlsl}`)
       .replace('#include <worldpos_vertex>', '#if defined( USE_ENVMAP ) || defined( DISTANCE ) || defined ( USE_SHADOWMAP ) || NUM_SPOT_LIGHT_COORDS > 0\nvec4 worldPosition = vec4(stand + rightward * position.x * wide + vec3(0.0, position.y * tall, 0.0), 1.0);\n#endif');
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };
@@ -233,7 +249,7 @@ export function plantShrubs(scene: THREE.Scene, spots: THREE.Vector3[]) {
   const place = new THREE.Object3D(); const tone = new THREE.Color();
   spots.forEach((spot, i) => {
     place.position.copy(spot); place.rotation.y = random() * 6; place.scale.setScalar(0.75 + random() * 0.45); place.updateMatrix();
-    mesh.setMatrixAt(i, place.matrix); mesh.setColorAt(i, tone.setRGB(0.46, 0.8, 0.32).multiplyScalar(0.8 + random() * 0.3));
+    mesh.setMatrixAt(i, place.matrix); mesh.setColorAt(i, tone.setRGB(0.54, 0.7, 0.38).multiplyScalar(0.8 + random() * 0.3));
   });
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.computeBoundingSphere();
@@ -262,10 +278,10 @@ export function growGrass(scene: THREE.Scene, tufts: Tuft[]) {
   blades.setIndex(index);
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uWind = wind; shader.uniforms.uSeason = season; shader.uniforms.uCloudShade = cloudShade; shader.uniforms.noiseMap = noiseMap;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform float uWind; uniform sampler2D noiseMap;\n${seasonGlsl}\n${cloudShadeGlsl}`)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat here = seasonNear(instanceMatrix[3].xz);\nvColor.rgb = mix(vColor.rgb, vec3(0.72, 0.77, 0.85), here * max(uSeason.z, 0.0) * smoothstep(0.02, 0.14, position.y));\nvColor.rgb = mix(vColor.rgb, vec3(0.46, 0.34, 0.13), here * max(-uSeason.z, 0.0) * 0.9);\n// Gusts roll across the field: a slow wave of noise bends the blades and shows their pale backs.\nvec2 stand = instanceMatrix[3].xz; float roll = 0.5 + 0.5 * sin(stand.x * 0.21 + stand.y * 0.09 - uWind * 1.05) * sin(stand.y * 0.17 - stand.x * 0.05 + uWind * 0.31);\nfloat gust = sin(uWind * 1.6 + stand.x * 0.6 + stand.y * 0.4) * 0.6 + smoothstep(0.5, 0.85, roll) * 2.4;\nfloat bend = gust * position.y * position.y; transformed.x += bend * 0.5; transformed.y -= bend * 0.12;\nvColor.rgb *= underCloud(stand) * (1.0 + smoothstep(0.5, 0.85, roll) * 0.45 * smoothstep(0.05, 0.25, position.y));');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
+    shader.uniforms.uWind = wind; shader.uniforms.uGust = gust; shader.uniforms.uSeason = season; shader.uniforms.uCloudShade = cloudShade; shader.uniforms.noiseMap = noiseMap;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D noiseMap; varying float vTip;\n${windGlsl}\n${seasonGlsl}\n${cloudShadeGlsl}`)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nfloat here = seasonNear(instanceMatrix[3].xz);\nvColor.rgb = mix(vColor.rgb, vec3(0.72, 0.77, 0.85), here * max(uSeason.z, 0.0) * smoothstep(0.02, 0.14, position.y));\nvColor.rgb = mix(vColor.rgb, vec3(0.46, 0.34, 0.13), here * max(-uSeason.z, 0.0) * 0.9);\n// Gusts roll across the field: a slow wave of noise bends the blades and shows their pale backs.\nvec2 stand = instanceMatrix[3].xz; float blow = gustAt(stand); float tip = smoothstep(0.02, 0.26, position.y); vTip = tip;\nfloat push = (sin(uWind * 7.0 + stand.x * 1.3 + stand.y * 0.9) * (0.12 + blow * 0.5) + blow * 3.4) * position.y * position.y; transformed.xz += (vec4(0.85 * push, 0.0, 0.52 * push, 0.0) * instanceMatrix).xz / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz); transformed.y -= push * 0.22;\n// No two tufts are one green: each its own shade, clumps a little apart, and whole patches gone to straw.\nfloat each_ = textureLod(noiseMap, stand * 0.37, 0.0).r; float clump = textureLod(noiseMap, stand * 0.0043, 0.0).r; float patch_ = textureLod(noiseMap, stand * 0.00036 + 0.31, 0.0).r;\nvColor.rgb *= 0.78 + each_ * 0.44; vColor.rgb = mix(vColor.rgb, vColor.g * vec3(1.18, 0.96, 0.46), smoothstep(0.45, 0.95, clump * 0.6 + patch_ * 0.5) * (0.25 + 0.5 * tip));\nvColor.rgb *= underCloud(stand) * mix(0.72, 1.12, tip) * (1.0 + blow * 0.42 * tip);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTip;').replace('#include <opaque_fragment>', glow('vTip', 0.3)).replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };
   const group = new THREE.Group();
   const batches = new Map<number, Tuft[]>();
@@ -283,25 +299,24 @@ export function growGrass(scene: THREE.Scene, tufts: Tuft[]) {
 }
 
 export interface Bloom { x: number; y: number; z: number; size: number; tone: THREE.Color; metres: number }
-/** Wildflowers in the meadow: a stem, two leaves and a ring of petals round a yellow eye. */
+/** Wildflowers in the meadow, in sprigs of three: a stem, a leaf and a ring of petals round a yellow eye. */
 export function growFlowers(field: THREE.Group, blooms: Bloom[]) {
   const position: number[] = []; const normal: number[] = []; const color: number[] = [];
   const triangle = (a: number[], b: number[], c: number[], tone: number[]) => { [a, b, c].forEach((v) => { position.push(...v); normal.push(0, 1, 0); color.push(...tone); }); };
-  const H = 0.34; const green = [0.1, 0.2, 0.05];
-  triangle([-0.007, 0, 0], [0.007, 0, 0], [0, H, 0], green); triangle([0, 0, -0.007], [0, 0, 0.007], [0, H, 0], green);
-  triangle([0, 0.05, 0], [0.085, 0.13, 0.012], [0.03, 0.12, -0.016], green); triangle([0, 0.08, 0], [-0.075, 0.16, 0.014], [-0.025, 0.15, -0.018], green);
-  const PETALS = 6;
-  for (let i = 0; i < PETALS; i += 1) {
-    const a = (i / PETALS) * Math.PI * 2; const at = (r: number, turn: number, y: number) => [Math.cos(a + turn) * r, H + y, Math.sin(a + turn) * r];
-    triangle(at(0.012, 0, 0), at(0.05, -0.42, 0.012), at(0.075, 0, 0.004), [0.8, 0.8, 0.8]); triangle(at(0.012, 0, 0), at(0.075, 0, 0.004), at(0.05, 0.42, 0.012), [1, 1, 1]);
-    triangle([0, H + 0.02, 0], at(0.021, 0, 0.012), at(0.021, (Math.PI * 2) / PETALS, 0.012), [1.6, 1.1, 0.12]);
-  }
+  const green = [0.1, 0.2, 0.05]; const p = new THREE.Vector3(); const face = new THREE.Quaternion();
+  // A sprig: three stems from one root, each with its own height and lean.
+  [[0, 0, 0.36, 0.046, 0.25, 0.3], [0.07, 0.05, 0.27, 0.04, 0.55, 2.2], [-0.05, 0.075, 0.31, 0.036, 0.5, 4.4]].forEach(([x, z, H, r, lean, turn]) => {
+    face.setFromEuler(new THREE.Euler(Math.cos(turn) * lean, 0, Math.sin(turn) * lean)); const at = (away: number, angle: number, up: number) => { p.set(Math.cos(angle) * away, up, Math.sin(angle) * away).applyQuaternion(face); return [x + p.x, H + p.y, z + p.z]; };
+    triangle([-0.005, 0, 0], [0.005, 0, 0], [x, H, z], green); triangle([x * 0.3, 0.05, z * 0.3], [x * 0.3 + Math.cos(turn) * 0.06, 0.12, z * 0.3 + Math.sin(turn) * 0.06], [x * 0.5, 0.11, z * 0.5 + 0.012], green);
+    for (let i = 0; i < 7; i += 1) { const a = (i / 7) * Math.PI * 2; const pale = 0.82 + (i % 3) * 0.09; triangle(at(0.006, a, 0), at(r * 0.72, a - 0.3, 0.006), at(r, a, 0.002), [pale, pale, pale]); triangle(at(0.006, a, 0), at(r, a, 0.002), at(r * 0.72, a + 0.3, 0.006), [pale, pale, pale]); }
+    for (let i = 0; i < 4; i += 1) triangle(at(0, 0, 0.014), at(0.013, (i / 4) * 6.283, 0.008), at(0.013, ((i + 1) / 4) * 6.283, 0.008), [1.5, 1.0, 0.12]);
+  });
   const shape = new THREE.BufferGeometry();
   shape.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); shape.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); shape.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7 });
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uWind = wind; shader.uniforms.uCloudShade = cloudShade; shader.uniforms.noiseMap = noiseMap;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform float uWind; uniform sampler2D noiseMap;\n${cloudShadeGlsl}`)
+    shader.uniforms.uWind = wind; shader.uniforms.uGust = gust; shader.uniforms.uCloudShade = cloudShade; shader.uniforms.noiseMap = noiseMap;
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D noiseMap;\n${windGlsl}\n${cloudShadeGlsl}`)
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec2 stand = instanceMatrix[3].xz; float roll = 0.5 + 0.5 * sin(stand.x * 0.21 + stand.y * 0.09 - uWind * 1.05) * sin(stand.y * 0.17 - stand.x * 0.05 + uWind * 0.31);\ntransformed.x += (sin(uWind * 1.9 + stand.x + stand.y * 0.7) * 0.5 + smoothstep(0.5, 0.85, roll) * 1.8) * position.y * position.y * 0.6;\nvColor.rgb *= underCloud(stand);');
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;');
   };

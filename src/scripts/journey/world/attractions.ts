@@ -9,6 +9,7 @@ import { keep } from '../keep';
 import { log } from '../log';
 import { hitbox, hotspots } from '../play';
 import { sound } from '../sound';
+import { cutStone, weather } from './rock';
 import { clamp, display, easeOut, fbm, lerp, materialMaker, seeded, smoothstep } from '../util';
 import type { BladeRig } from './games';
 import type { Interaction } from './sites';
@@ -230,18 +231,17 @@ export function plasmaBlade(yard: THREE.Group, at: THREE.Vector3, spots: [number
     const whole = new THREE.IcosahedronGeometry(size, 5); const points = whole.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < points.count; i += 1) { const [a, b, c] = [points.getX(i), points.getY(i), points.getZ(i)]; const s = 0.7 + fbm(a / size * 1.2 + 9 + k * 3, b / size * 1.2 + c / size * 1.7 + 9, 4) * 0.62; points.setXYZ(i, a * s * 1.15, b * s, c * s); }
     const tilt = new THREE.Vector3(0.55, 0.83, (k % 2 ? 0.2 : -0.2)).normalize();
-    const heat = new THREE.MeshStandardMaterial({ color: '#a55f3a', vertexColors: true, roughness: 0.85 }); const hot = { value: 0 };
-    heat.onBeforeCompile = (shader) => { shader.uniforms.uHot = hot; shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCut; varying float vCut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = aCut;'); shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHot; varying float vCut;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += mix(vec3(1.4, 0.18, 0.02), vec3(2.4, 1.3, 0.5), uHot * uHot) * uHot * smoothstep(0.55, 1.0, vCut);'); };
+    const hot = { value: 0 }; const heat = cutStone('#b06a42', hot, { value: new THREE.Color('#ff6a1c') });
     const group = new THREE.Group(); group.position.set(x, size * 0.55, z); group.rotation.y = k * 1.9; yard.add(group);
     const halves = [1, -1].map((sign) => {
       const g = whole.clone(); const pos = g.attributes.position as THREE.BufferAttribute; const cut = new Float32Array(pos.count); const tone = new Float32Array(pos.count * 3); const p = new THREE.Vector3();
       for (let i = 0; i < pos.count; i += 1) { p.fromBufferAttribute(pos, i); const d = p.dot(tilt) * sign; const grain = 0.7 + fbm(p.x * 5 + 30, p.y * 5 + p.z * 4 + 30, 3) * 0.6; if (d < 0) { p.addScaledVector(tilt, -d * sign); pos.setXYZ(i, p.x, p.y, p.z); cut[i] = 1; } tone.fill(grain, i * 3, i * 3 + 3); }
-      g.setAttribute('aCut', new THREE.BufferAttribute(cut, 1)); g.setAttribute('color', new THREE.BufferAttribute(tone, 3)); g.computeVertexNormals();
-      const mesh = new THREE.Mesh(g, heat); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh;
+      g.setAttribute('aCut', new THREE.BufferAttribute(cut, 1)); g.setAttribute('color', new THREE.BufferAttribute(tone, 3));
+      const mesh = new THREE.Mesh(weather(g), heat); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh;
     });
     // Until it's cut, one unbroken stone stands in for the halves.
-    { const pos = whole.attributes.position; const tone = new Float32Array(pos.count * 3); for (let i = 0; i < pos.count; i += 1) tone.fill(0.7 + fbm(pos.getX(i) * 5 + 30, pos.getY(i) * 5 + pos.getZ(i) * 4 + 30, 3) * 0.6, i * 3, i * 3 + 3); whole.setAttribute('color', new THREE.BufferAttribute(tone, 3)); whole.computeVertexNormals(); }
-    const uncut = new THREE.Mesh(whole, heat); uncut.castShadow = uncut.receiveShadow = true; group.add(uncut);
+    { const pos = whole.attributes.position; const tone = new Float32Array(pos.count * 3); for (let i = 0; i < pos.count; i += 1) tone.fill(0.7 + fbm(pos.getX(i) * 5 + 30, pos.getY(i) * 5 + pos.getZ(i) * 4 + 30, 3) * 0.6, i * 3, i * 3 + 3); whole.setAttribute('color', new THREE.BufferAttribute(tone, 3)); whole.setAttribute('aCut', new THREE.BufferAttribute(new Float32Array(pos.count), 1)); }
+    const uncut = new THREE.Mesh(weather(whole, 0.9), heat); uncut.castShadow = uncut.receiveShadow = true; group.add(uncut);
     const target = hitbox(size * 2, size * 1.8, size * 2); group.add(target);
     const rock = { group, uncut, halves, tilt, hot, size, cutAt: -1, target };
     hotspots.push({ target, stop: 'mars', label: () => 'Slice it', lift: size * 0.4, ready: () => rock.cutAt < 0 && Boolean(closeup.current), act: () => swing(k) });

@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { display, seeded } from '../util';
+import { wind } from './wind';
 
 /** Collects shapes with a colour each; `mesh()` bakes them into one. */
 export class Kit {
@@ -28,7 +29,7 @@ export class Kit {
 }
 const matts = new Map<string, THREE.MeshStandardMaterial>();
 const matt = (roughness: number, metalness: number) => { const key = `${roughness}/${metalness}`; let made = matts.get(key); if (!made) { made = new THREE.MeshStandardMaterial({ vertexColors: true, roughness, metalness }); matts.set(key, made); } return made; };
-const RED = '#f5190e'; const YELLOW = '#ffc800'; const BLUE = '#0b62d6'; const GREEN = '#0fa04a'; const WHITE = '#fbf8f0'; const INK = '#14161b'; const STEEL = '#8d949b'; const ORANGE = '#ff6a00'; const PINK = '#ff2f7d'; const TEAL = '#00b0a8';
+const RED = '#b3392b'; const YELLOW = '#d6a437'; const BLUE = '#35639b'; const GREEN = '#46795a'; const WHITE = '#fbf8f0'; const INK = '#14161b'; const STEEL = '#8d949b'; const ORANGE = '#c56a34'; const PINK = '#b4657c'; const TEAL = '#43878a';
 const TEAMS = [RED, YELLOW, BLUE, WHITE, ORANGE, PINK, TEAL, GREEN];
 
 export interface Style { door: string; accent: string; car?: string }
@@ -53,6 +54,13 @@ function car(gloss: Kit, dull: Kit, colour: string) {
   dull.box(1.1, 0.16, 0.05, INK, 0, 0.45, 2.02); dull.box(0.5, 0.12, 0.02, WHITE, 0, 0.6, -2.06); dull.box(1.6, 0.14, 0.08, INK, 0, 0.36, -2.0);
 }
 
+const BLOOMS = ['#a83c33', '#cf9a3e', '#7f72a8', '#bd8390', '#ece7da', '#bb6a3c'];
+/** A bedding plant, not a ball: a tuft of dark leaves and a loose head of small flowers, mostly one colour. */
+function plant(kit: Kit, random: () => number, x: number, y: number, z: number, size: number, lead: number) {
+  for (let i = 0; i < 4; i += 1) { const a = random() * 6.3; kit.add(new THREE.SphereGeometry(size * 0.55, 5, 4).scale(1, 0.34, 0.55), ['#3f5630', '#4d6539', '#5c7343'][i % 3], x + Math.cos(a) * size * 0.75, y - size * 0.35 + random() * size * 0.5, z + Math.sin(a) * size * 0.75, a, 0.5); }
+  const main = BLOOMS[(lead + 6) % 6]; for (let i = 0; i < 5; i += 1) { const a = random() * 6.3; const out = Math.sqrt(random()) * size * 0.95; const tone = new THREE.Color(random() < 0.16 ? '#ece7da' : main).multiplyScalar(0.8 + random() * 0.45); kit.add(new THREE.SphereGeometry(size * (0.24 + random() * 0.14), 6, 4).scale(1, 0.62, 1), `#${tone.getHexString()}`, x + Math.cos(a) * out, y + size * (0.25 + random() * 0.5), z + Math.sin(a) * out); }
+}
+
 /** A front yard, in the house's own space: its front wall is at z = 4, its drive runs to z = 11. */
 export function yard({ door, accent, car: colour }: Style) {
   const random = seeded(door.charCodeAt(2) * 31 + accent.charCodeAt(3)); const group = new THREE.Group(); const dull = new Kit(); const gloss = new Kit();
@@ -64,16 +72,15 @@ export function yard({ door, accent, car: colour }: Style) {
   };
   run(-7.4, 8.5, -1.5, 8.5); run(-7.4, 8.5, -7.4, -3.8);
   // Boxes of flowers under the front windows, and a bed along the fence.
-  const blooms = [RED, YELLOW, '#8a35ff', PINK, WHITE, ORANGE];
-  const bloom = (x: number, y: number, z: number, size: number, lead: number) => { dull.ball(size * 0.9, '#2f8a22', x, y - size * 0.5, z, 6); dull.ball(size, blooms[(lead + Math.floor(random() * 2.2)) % blooms.length], x, y + size * 0.35, z, 6); };
+  const bloom = (x: number, y: number, z: number, size: number, lead: number) => plant(dull, random, x, y, z, size, lead);
   [[-2.95, 1.0, 1.7], [-2.6, 3.12, 1.25], [-0.2, 3.12, 1.25]].forEach(([x, y, w], k) => { dull.box(w + 0.1, 0.2, 0.24, accent, x, y - 0.1, 4.2); for (let i = 0; i < w / 0.17; i += 1) bloom(x - w / 2 + 0.08 + i * 0.17, y + 0.08 + random() * 0.06, 4.2 + (random() - 0.5) * 0.1, 0.075 + random() * 0.03, k); });
   for (let i = 0; i < 34; i += 1) bloom(-7.1 + i * 0.163, 0.16 + random() * 0.12, 8.12 + (random() - 0.5) * 0.35, 0.09 + random() * 0.05, Math.floor(i / 6));
   // Shutters, a mat and a wreath of colour by the door.
   [[-2.6, 3.72, 1.25, 1.0], [-0.2, 3.72, 1.25, 1.0]].forEach(([x, y, w, h]) => [-1, 1].forEach((s) => { const X = x + s * (w / 2 + 0.3); dull.box(0.34, h + 0.2, 0.05, accent, X, y, 4.04); for (let i = 0; i < 7; i += 1) dull.box(0.26, 0.035, 0.03, accent, X, y - h / 2 + 0.06 + (i * h) / 6.6, 4.075, 0, 0.5); }));
-  dull.box(0.9, 0.03, 0.5, door, -0.55, 0.375, 4.75); [-1.5, 0.42].forEach((x) => { dull.rod(0.15, 0.36, '#c8552a', x, 0.54, 4.9, 12, 0, 0, 0.21); for (let i = 0; i < 6; i += 1) bloom(x + (random() - 0.5) * 0.24, 0.84 + random() * 0.12, 4.9 + (random() - 0.5) * 0.24, 0.09, 1); });
+  dull.box(0.9, 0.03, 0.5, door, -0.55, 0.375, 4.75); [-1.5, 0.42].forEach((x) => { dull.rod(0.15, 0.36, '#a8623f', x, 0.54, 4.9, 12, 0, 0, 0.21); for (let i = 0; i < 6; i += 1) bloom(x + (random() - 0.5) * 0.24, 0.84 + random() * 0.12, 4.9 + (random() - 0.5) * 0.24, 0.09, 1); });
   // The city's three carts, a hydrant at the kerb, a tap's coiled hose.
-  [['#1766d8', 0], ['#1c1e22', 1], ['#1f9a3e', 2]].forEach(([tone, i]) => { const z = 2.9 - (i as number) * 0.72; dull.box(0.56, 0.92, 0.56, tone as string, 5.15, 0.56, z); dull.box(0.62, 0.08, 0.64, tone as string, 5.15, 1.05, z, 0, 0, -0.06); [-0.2, 0.2].forEach((o) => dull.rod(0.1, 0.06, INK, 4.88, 0.1, z + o, 10, Math.PI / 2)); });
-  dull.add(new THREE.TorusGeometry(0.22, 0.045, 6, 18), '#16a34a', 4.62, 0.9, 1.0, Math.PI / 2);
+  [['#2d5788', 0], ['#1c1e22', 1], ['#3c6a48', 2]].forEach(([tone, i]) => { const z = 2.9 - (i as number) * 0.72; dull.box(0.56, 0.92, 0.56, tone as string, 5.15, 0.56, z); dull.box(0.62, 0.08, 0.64, tone as string, 5.15, 1.05, z, 0, 0, -0.06); [-0.2, 0.2].forEach((o) => dull.rod(0.1, 0.06, INK, 4.88, 0.1, z + o, 10, Math.PI / 2)); });
+  dull.add(new THREE.TorusGeometry(0.22, 0.045, 6, 18), '#45704c', 4.62, 0.9, 1.0, Math.PI / 2);
   gloss.rod(0.15, 0.6, RED, 5.9, 0.33, 8.9, 14); gloss.ball(0.155, RED, 5.9, 0.63, 8.9, 12); gloss.rod(0.05, 0.14, YELLOW, 5.9, 0.8, 8.9); gloss.rod(0.07, 0.46, YELLOW, 5.9, 0.46, 8.9, 10, 0, Math.PI / 2); gloss.rod(0.2, 0.05, RED, 5.9, 0.05, 8.9, 14);
   // A hoop over the garage.
   dull.box(1.15, 0.8, 0.05, '#c9ccd2', 2.2, 3.55, 4.32); dull.box(0.5, 0.36, 0.02, RED, 2.2, 3.46, 4.352); dull.box(0.42, 0.28, 0.024, '#c9ccd2', 2.2, 3.46, 4.353); dull.box(0.08, 0.5, 0.3, INK, 2.2, 3.4, 4.16);
@@ -93,7 +100,7 @@ const poster = (text: string, board: string, ink: string, w: number, h: number) 
 export function pitchside() {
   const group = new THREE.Group(); const kit = new Kit();
   // One long picture holds every board; each board shows its own slice.
-  const names: [string, string, string][] = [['SOCCER LAB', RED, '#ffffff'], ['CHINOOK CLEAN', '#0a7fe0', '#ffffff'], ['HVAC EXPRESS', '#0d2350', '#ff7a1a'], ['WAYBIONIC', '#5b1fd8', '#ffffff'], ['PROOFLY', YELLOW, '#14161b'], ['AIRCADE', PINK, '#ffffff'], ['SOUTHPOINT', '#0fa04a', '#ffffff'], ['DRIVEWAY TO THE MOON', '#14161b', '#ffc800']];
+  const names: [string, string, string][] = [['SOCCER LAB', RED, '#ffffff'], ['CHINOOK CLEAN', '#0a7fe0', '#ffffff'], ['HVAC EXPRESS', '#0d2350', '#ff7a1a'], ['WAYBIONIC', '#5b1fd8', '#ffffff'], ['PROOFLY', YELLOW, '#14161b'], ['AIRCADE', PINK, '#ffffff'], ['SOUTHPOINT', '#46795a', '#ffffff'], ['DRIVEWAY TO THE MOON', '#14161b', '#d6a437']];
   const W = 1024; const ROW = 128; const p = poster('', '', '', W, ROW * names.length);
   p.draw(() => names.forEach(([name, board, ink], i) => { p.c.fillStyle = board; p.c.fillRect(0, i * ROW, W, ROW); p.c.fillStyle = ink; p.c.font = `800 92px ${display()}`; p.c.textAlign = 'center'; p.c.textBaseline = 'middle'; p.c.fillText(name, W / 2, i * ROW + 70, W - 60); }));
   const faces: THREE.BufferGeometry[] = [];
@@ -113,7 +120,7 @@ export function pitchside() {
 
 /** A stand of coloured seats with a crowd in it: `width` along x, climbing away from +z. */
 export function crowdStand(width: number, rows = 6) {
-  const kit = new Kit(); const random = seeded(61); const RISE = 0.46; const DEEP = 0.86;
+  const kit = new Kit(); const people = new Kit(); const random = seeded(61); const RISE = 0.46; const DEEP = 0.86;
   for (let row = 0; row < rows; row += 1) {
     const y = 0.55 + row * RISE; const z = -row * DEEP; kit.box(width, y, DEEP, '#c9cdd2', 0, y / 2, z);
     const seats = Math.floor(width / 0.62);
@@ -123,14 +130,19 @@ export function crowdStand(width: number, rows = 6) {
       kit.box(0.48, 0.06, 0.42, tone, x, y + 0.36, z); kit.box(0.48, 0.42, 0.05, tone, x, y + 0.58, z - 0.22);
       if (random() < 0.62) { // someone's here
         const shirt = TEAMS[Math.floor(random() * TEAMS.length)]; const skin = ['#f1c7a3', '#c98d62', '#8a5636', '#5d3722'][Math.floor(random() * 4)]; const up = random() < 0.22; const base = y + (up ? 0.86 : 0.4);
-        kit.box(0.34, 0.52, 0.22, shirt, x, base + 0.27, z - 0.02); kit.ball(0.125, skin, x, base + 0.68, z, 7); kit.ball(0.132, random() < 0.35 ? shirt : '#1d130d', x, base + 0.715, z - 0.018, 6);
-        if (up) [-1, 1].forEach((s) => kit.box(0.09, 0.5, 0.09, shirt, x + s * 0.24, base + 0.72, z, 0, 0, s * -0.35)); else kit.box(0.32, 0.15, 0.4, '#24304f', x, y + 0.45, z + 0.2);
+        people.box(0.34, 0.52, 0.22, shirt, x, base + 0.27, z - 0.02); people.ball(0.125, skin, x, base + 0.68, z, 7); people.ball(0.132, random() < 0.35 ? shirt : '#1d130d', x, base + 0.715, z - 0.018, 6);
+        if (up) [-1, 1].forEach((s) => people.box(0.08, 0.5, 0.09, shirt, x + s * 0.19, base + 0.72, z, 0, 0, s * -0.2)); else people.box(0.32, 0.15, 0.4, '#24304f', x, y + 0.45, z + 0.2);
       }
     }
   }
   const top = 0.55 + rows * RISE; [-width / 2, width / 2].forEach((x) => { kit.box(0.08, top + 0.8, rows * DEEP, STEEL, x, (top + 0.8) / 2, -((rows - 1) * DEEP) / 2); }); kit.box(width, 0.1, 0.1, STEEL, 0, top + 0.75, -(rows - 0.5) * DEEP);
   for (let i = 0; i < 6; i += 1) { const x = -width / 2 + (i * width) / 5; const z = -(rows - 0.5) * DEEP; kit.rod(0.04, 2.6, WHITE, x, top + 1.9, z, 6); kit.box(1.15, 0.68, 0.03, TEAMS[i % 5], x + 0.6, top + 2.8, z); }
-  return kit.mesh(0.7);
+  // Everyone shifts in their seat, and now and then a wave goes along the stand.
+  const crowd = people.mesh(0.7); const fans = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }); crowd.material = fans;
+  fans.onBeforeCompile = (shader) => { shader.uniforms.uWind = wind; shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    { float seat = floor((position.x + ${(width / 2).toFixed(2)}) / 0.62); float own = fract(sin(seat * 12.99 + floor(position.z / ${DEEP}) * 78.2) * 43758.5); float along = (modelMatrix * vec4(position, 1.0)).z * 0.62; float wave = pow(max(0.0, sin(along * 0.16 + uWind * 0.62)), 14.0);
+      transformed.y += wave * 0.44 + sin(uWind * (1.1 + own * 1.7) + own * 40.0) * 0.022; transformed.x += sin(uWind * (0.7 + own) + own * 20.0) * 0.018; }`); };
+  const stand = new THREE.Group(); stand.add(kit.mesh(0.7), crowd); return stand;
 }
 
 /** Colour for the Saddledome: long banners between its ribs and a painted line round its rim. */
@@ -163,10 +175,17 @@ export function containers(stack: [string, number, number, number, number][]) {
 
 /** Coloured fins between the lab's windows, running teal to violet, and tubs of flowers by the bench. */
 export function labFins() {
-  const kit = new Kit(); const random = seeded(12); const from = new THREE.Color('#00c2a8'); const to = new THREE.Color('#5a1fe0');
+  const kit = new Kit(); const random = seeded(12); const from = new THREE.Color('#4f8f8c'); const to = new THREE.Color('#3f4c78');
   for (let i = 0; i < 13; i += 1) { const x = -10.5 + i * 1.75; if (Math.abs(x + 7.4) < 0.9) continue; kit.box(0.13, 4.1, 0.5, `#${from.clone().lerp(to, i / 12).getHexString()}`, x, 2.1, -0.4); }
-  [-3.6, 9.4].forEach((x) => { kit.box(1.5, 0.6, 0.7, WHITE, x, 0.36, 3.4); for (let i = 0; i < 22; i += 1) { const px = x - 0.62 + random() * 1.24; const pz = 3.4 + (random() - 0.5) * 0.46; const y = 0.78 + random() * 0.16; kit.ball(0.12, '#2f8a22', px, y - 0.1, pz, 6); kit.ball(0.09, [RED, YELLOW, PINK, WHITE][i % 4], px, y + 0.05, pz, 6); } });
+  [-3.6, 9.4].forEach((x) => { kit.box(1.5, 0.6, 0.7, WHITE, x, 0.36, 3.4); kit.box(1.38, 0.04, 0.58, '#3a2c20', x, 0.67, 3.4); for (let i = 0; i < 26; i += 1) plant(kit, random, x - 0.6 + random() * 1.2, 0.74 + random() * 0.08, 3.4 + (random() - 0.5) * 0.48, 0.1 + random() * 0.05, x < 0 ? 2 : 3); });
   return kit.mesh(0.45);
+}
+
+/** A beanbag that has been sat in: a slumped teardrop with a dent in its lap. */
+function beanbag() {
+  const g = new THREE.LatheGeometry([[0, 0], [0.44, 0], [0.58, 0.08], [0.63, 0.22], [0.58, 0.38], [0.46, 0.52], [0.31, 0.66], [0.18, 0.79], [0.09, 0.86], [0, 0.88]].map(([r, y]) => new THREE.Vector2(r, y)), 22); const p = g.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i += 1) { const x = p.getX(i); const y = p.getY(i); const z = p.getZ(i); const lap = Math.max(0, 1 - Math.hypot(x / 0.42, (z - 0.2) / 0.46)) * Math.min(1, y * 3); const a = Math.atan2(z, x); p.setXYZ(i, x * (1 + 0.035 * Math.sin(a * 7 + y * 9)), Math.max(0, y - lap * 0.3), z * (1 + 0.03 * Math.cos(a * 6 + y * 7)) - y * y * 0.34); }
+  g.computeVertexNormals(); return g;
 }
 
 /** The arcade's roof sign, in neon, and a floor to match. */
@@ -175,13 +194,13 @@ export function arcadeSign() {
   p.draw(() => { const { c } = p; c.fillStyle = '#12061f'; c.fillRect(0, 0, 1024, 256); c.lineJoin = 'round'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `800 188px ${display()}`; c.letterSpacing = '18px';
     ['#ff1f8f', '#ff1f8f', '#ffd6ec'].forEach((tone, i) => { c.shadowColor = tone; c.shadowBlur = i < 2 ? 34 : 6; c.strokeStyle = tone; c.lineWidth = [16, 12, 5][i]; c.strokeText('ARCADE', 520, 138); }); c.shadowColor = '#19e0ff'; c.shadowBlur = 24; c.strokeStyle = '#8ff3ff'; c.lineWidth = 7; c.beginPath(); c.roundRect(20, 20, 984, 216, 40); c.stroke(); c.shadowBlur = 0; });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 2.4), new THREE.MeshStandardMaterial({ color: '#000000', emissive: '#ffffff', emissiveMap: p.map, emissiveIntensity: 1.7 })); face.position.set(0, 8.95, 0.14);
-  const floor = document.createElement('canvas'); floor.width = floor.height = 256; const f = floor.getContext('2d')!; const tones = ['#5a18d6', '#ff1f8f', '#0b62d6', '#12c8e6']; for (let y = 0; y < 8; y += 1) for (let x = 0; x < 8; x += 1) { f.fillStyle = (x + y) % 2 ? '#1a1030' : tones[(x * 3 + y * 5) % 4]; f.fillRect(x * 32, y * 32, 32, 32); }
+  const floor = document.createElement('canvas'); floor.width = floor.height = 256; const f = floor.getContext('2d')!; const tones = ['#5a18d6', '#ff1f8f', '#35639b', '#12c8e6']; for (let y = 0; y < 8; y += 1) for (let x = 0; x < 8; x += 1) { f.fillStyle = (x + y) % 2 ? '#1a1030' : tones[(x * 3 + y * 5) % 4]; f.fillRect(x * 32, y * 32, 32, 32); }
   const map = new THREE.CanvasTexture(floor); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(2.2, 1.5); map.anisotropy = 4;
   const tiles = new THREE.Mesh(new THREE.PlaneGeometry(17.6, 11.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map, roughness: 0.18, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.2 })); tiles.position.set(0, 0.215, -6); tiles.receiveShadow = true;
   const kit = new Kit(); kit.box(9.8, 2.6, 0.2, '#1a1030', 0, 8.95, 0); [-3.6, 3.6].forEach((x) => { kit.box(0.14, 1.4, 0.14, INK, x, 8.2, -0.5, 0, 0.5); });
   // A mural of big soft squares on the back wall, and beanbags to fall into.
-  const random = seeded(23); for (let i = 0; i < 44; i += 1) { const s = 0.5 + random() * 1.3; kit.box(s, s, 0.02, ['#5a18d6', '#ff1f8f', '#0b62d6', '#12c8e6', YELLOW, ORANGE][i % 6], -7.2 + random() * 14.4, 1.1 + random() * 3.6, -7.485 + i * 0.0006); }
-  [[-7.6, -1.6, PINK], [-4, -1.3, YELLOW], [0.2, -1.5, TEAL], [4.2, -1.3, ORANGE], [7.6, -1.7, '#7a35ff']].forEach(([x, z, tone]) => { kit.add(new THREE.SphereGeometry(0.55, 14, 10).scale(1, 0.62, 1), tone as string, x as number, 0.5, z as number); kit.add(new THREE.SphereGeometry(0.36, 12, 8).scale(1, 0.9, 0.7), tone as string, x as number, 0.86, (z as number) - 0.28); });
+  const random = seeded(23); for (let i = 0; i < 44; i += 1) { const s = 0.5 + random() * 1.3; kit.box(s, s, 0.02, ['#5a18d6', '#ff1f8f', '#35639b', '#12c8e6', YELLOW, ORANGE][i % 6], -7.2 + random() * 14.4, 1.1 + random() * 3.6, -7.485 + i * 0.0006); }
+  [[-7.6, -1.6, '#8c4a5a'], [-4, -1.3, '#b98a35'], [0.2, -1.5, '#3f7476'], [4.2, -1.3, '#a65b32'], [7.6, -1.7, '#5a4a86']].forEach(([x, z, tone]) => { kit.add(beanbag(), tone as string, x as number, 0.21, z as number, 0.3 * Math.sin((x as number) * 3)); });
   group.add(face, tiles, kit.mesh(0.6)); return group;
 }
 

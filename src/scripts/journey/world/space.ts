@@ -89,12 +89,13 @@ const PAVED = 0.62;
 /** One of the ten hidden rocks: dark, faceted, and lit from inside so it can be spotted. */
 export function moonRock(size = 0.5) {
   const group = new THREE.Group();
-  const stone = new THREE.Mesh(new THREE.IcosahedronGeometry(size, 0), new THREE.MeshStandardMaterial({ color: '#c9a24a', emissive: '#f2a541', emissiveIntensity: 0.9, roughness: 0.35, metalness: 0.4, flatShading: true }));
-  stone.scale.set(1, 1.25, 0.85);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: '#f2a541', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  halo.scale.setScalar(size * 6);
-  group.add(stone, halo);
-  return group;
+  const stone = new THREE.Mesh(boulderGeometry(Math.round(size * 90), 3).scale(size * 1.15, size, size * 0.95), new THREE.MeshStandardMaterial({ color: '#b9ab92', emissive: '#d99a3c', emissiveIntensity: 0.16, roughness: 0.75, metalness: 0.15 })); stone.castShadow = stone.receiveShadow = true;
+  // It isn't from round here, so it catches the light: a small star of glare every few seconds.
+  const flare = document.createElement('canvas'); flare.width = flare.height = 64; const c = flare.getContext('2d')!; [[30, 2.2], [2.2, 30]].forEach(([w, h]) => { const g = c.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,240,210,0.5)'); g.addColorStop(1, 'rgba(255,220,160,0)'); c.fillStyle = g; c.beginPath(); c.ellipse(32, 32, w, h, 0, 0, 7); c.fill(); }); { const g = c.createRadialGradient(32, 32, 0, 32, 32, 10); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,230,180,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64); }
+  const shine = (map: THREE.Texture, colour: string, across: number) => { const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: colour, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); sprite.scale.setScalar(size * across); return sprite; };
+  const star = shine(new THREE.CanvasTexture(flare), '#ffe9c0', 5.5); star.position.set(size * 0.35, size * 0.75, size * 0.3); const halo = shine(softDot(), '#f2b25a', 4.2); group.add(stone, star, halo);
+  group.userData.glint = (time: number) => { const lap = (time % 3.4) / 3.4; const flash = Math.max(0, 1 - Math.abs(lap - 0.14) / 0.12) ** 2; star.material.opacity = 0.12 + flash * 0.9; star.material.rotation = lap * 1.2; halo.material.opacity = 0.14 + flash * 0.16; };
+  group.userData.glint(0.3); return group;
 }
 
 export function createMoon(textures: ReturnType<typeof earthTextures>) {
@@ -362,8 +363,7 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
       sun.target.position.set(centre.x, 0, centre.y);
       finds.forEach((find, i) => {
         find.stone.visible = !gathered.has(find.id);
-        find.stone.position.y = find.at.y + Math.sin(time * 1.3 + i * 2) * 0.12;
-        find.stone.rotation.y = time * 0.7 + i;
+        find.stone.userData.glint(time + i * 1.3);
       });
       const age = performance.now() / 1000 - sentAt;
       rings.forEach((ring, i) => {

@@ -327,7 +327,7 @@ const DEG = (180 / Math.PI).toFixed(4);
       <div class="ex-head"><h2>Things to do</h2><button type="button" class="j-chip" data-extras-close>Close</button></div>
       <h3>Sky</h3>
       <div class="ex-row" role="group" aria-label="Sky">{[['auto', 'As the road goes'], ['noon', 'Noon'], ['sunset', 'Sunset'], ['night', 'Night']].map(([mood, label]) => <button type="button" class="j-chip" data-sky={mood} aria-pressed={mood === 'auto' ? 'true' : 'false'}>{label}</button>)}</div>
-      <div class="ex-row"><button type="button" class="j-chip" data-photo-open>Take a photo</button><button type="button" class="j-chip" data-blueprint-toggle aria-pressed="false">Blueprint view <kbd>B</kbd></button></div>
+      <div class="ex-row"><button type="button" class="j-chip" data-photo-open>Take a photo</button><button type="button" class="j-chip" data-blueprint-toggle aria-pressed="false">Blueprint view <kbd>B</kbd></button><button type="button" class="j-chip" data-pause-motion aria-pressed="false">Pause motion</button></div>
       <h3>Games <span data-star-total>0/{games.length * 3}</span></h3>
       <ul class="ex-games">{games.map((game) => <li><button type="button" data-goto-game={game.id}><strong>{game.title}</strong><span>{game.from}</span><i class="j-stars" data-stars={game.id}></i></button></li>)}</ul>
       <h3>Finds</h3>

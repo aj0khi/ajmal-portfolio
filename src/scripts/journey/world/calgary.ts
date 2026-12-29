@@ -28,7 +28,7 @@ function roofPanels() {
  *  the city lights for big occasions. Built at full size (about 190 m); the caller scales it. */
 export function calgaryTower(still = false) {
   const group = new THREE.Group();
-  const shaftConcrete = surfaceMaterial('concrete', { color: '#fbeccb', normalScale: new THREE.Vector2(1.6, 1.6) });
+  const shaftConcrete = surfaceMaterial('concrete', { color: '#e9dcc2', normalScale: new THREE.Vector2(1.6, 1.6) });
   const lathe = (outline: [number, number][], paint: THREE.Material, around = 72, tile = 7) => {
     const geometry = new THREE.LatheGeometry(outline.map(([r, y]) => new THREE.Vector2(r, y)), around);
     // Lay the texture out in metres: round the widest part, and up the outline.
@@ -46,7 +46,7 @@ export function calgaryTower(still = false) {
   });
   const white = material('#e6e0d3', { roughness: 0.55 });
   const steel = material('#6c7176', { metalness: 0.7, roughness: 0.38 });
-  const red = material('#dc1810', { roughness: 0.42, metalness: 0.15 });
+  const red = material('#a3291f', { roughness: 0.42, metalness: 0.15 });
   const dark = material('#26292e', { roughness: 0.6, metalness: 0.3 });
   // The pod: a white soffit, then dining room and observation deck, each leaning out over the last.
   const soffit = lathe([[11.2, 140.3], [14.2, 142], [15.4, 143.1], [15.6, 144]], white);
@@ -222,7 +222,7 @@ export function peaceBridge(span: number) {
     }
   }
   // One mesh for all the strands: one draw call instead of two dozen.
-  const lattice = new THREE.Mesh(mergeGeometries(strands), material('#e8101a', { roughness: 0.45, metalness: 0.35 }));
+  const lattice = new THREE.Mesh(mergeGeometries(strands), material('#b0282b', { roughness: 0.45, metalness: 0.35 }));
   strands.forEach((strand) => strand.dispose());
   const deck = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.3, span), material('#d6d1c7'));
   deck.position.y = 0.45;

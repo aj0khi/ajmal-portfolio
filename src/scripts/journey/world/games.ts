@@ -6,6 +6,7 @@ import type { Shot } from '../closeup';
 import { clockText, game, launchers, type Game } from '../game';
 import { cursor, hitbox, hotspots } from '../play';
 import { sound } from '../sound';
+import { cutStone, weather } from './rock';
 import { clamp, display, fbm, lerp, materialMaker, seeded, smoothstep, softDot } from '../util';
 import { holoBoard } from './holo';
 import type { Interaction } from './sites';
@@ -249,15 +250,14 @@ export function sliceGame(yard: THREE.Group, blade: BladeRig): Update {
   const [X, Z] = [blade.stand.x, blade.stand.z + 2.4]; const shot: Shot = { stop: 'mars', wide: 8.2, eye: at(yard, X, 3.0, Z + 8.4), look: at(yard, X, 2.75, Z), fov: 46, hint: '' };
   const G = 6.2; const LENGTH = 45; const stage = new THREE.Group(); stage.visible = false; yard.add(stage); const sparks = burster(stage, 420, 0.17, 7);
   // One stone, cut in two once; every rock thrown is a copy, turned so the cut follows the swing.
-  const whole = new THREE.IcosahedronGeometry(1, 5); { const p = whole.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i += 1) { const [a, b, c] = [p.getX(i), p.getY(i), p.getZ(i)]; const s = 0.72 + fbm(a * 1.3 + 9, b * 1.3 + c * 1.8 + 9, 4) * 0.56; p.setXYZ(i, a * s, b * s, c * s); } }
+  const rough = new THREE.IcosahedronGeometry(1, 5); { const p = rough.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i += 1) { const [a, b, c] = [p.getX(i), p.getY(i), p.getZ(i)]; const s = 0.72 + fbm(a * 1.3 + 9, b * 1.3 + c * 1.8 + 9, 4) * 0.56; p.setXYZ(i, a * s, b * s, c * s); } }
   const grainOf = (g: THREE.BufferGeometry) => { const p = g.attributes.position; const tone = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i += 1) tone.fill(0.62 + fbm(p.getX(i) * 4 + 30, p.getY(i) * 4 + p.getZ(i) * 3 + 30, 3) * 0.75, i * 3, i * 3 + 3); g.setAttribute('color', new THREE.BufferAttribute(tone, 3)); };
-  const half = (sign: number) => { const g = whole.clone(); const p = g.attributes.position as THREE.BufferAttribute; const cut = new Float32Array(p.count); grainOf(g); for (let i = 0; i < p.count; i += 1) if (p.getY(i) * sign < 0) { p.setY(i, 0); cut[i] = 1; } g.setAttribute('aCut', new THREE.BufferAttribute(cut, 1)); g.computeVertexNormals(); return g; };
-  const halves = [half(1), half(-1)]; grainOf(whole); whole.setAttribute('aCut', new THREE.BufferAttribute(new Float32Array(whole.attributes.position.count), 1)); whole.computeVertexNormals();
+  const half = (sign: number) => { const g = rough.clone(); const p = g.attributes.position as THREE.BufferAttribute; const cut = new Float32Array(p.count); grainOf(g); for (let i = 0; i < p.count; i += 1) if (p.getY(i) * sign < 0) { p.setY(i, 0); cut[i] = 1; } g.setAttribute('aCut', new THREE.BufferAttribute(cut, 1)); return weather(g); };
+  const halves = [half(1), half(-1)]; grainOf(rough); rough.setAttribute('aCut', new THREE.BufferAttribute(new Float32Array(rough.attributes.position.count), 1)); const whole = weather(rough, 0.9);
   const cone = new THREE.ConeGeometry(0.42, 1.05, 24); const orange = paint('#ff6a1f', { roughness: 0.5 }); const white = paint('#ffffff', { roughness: 0.4 });
   type Kind = 'rock' | 'geode' | 'cone';
   const pool = Array.from({ length: 14 }, () => {
-    const hot = { value: 0 }; const skin = new THREE.MeshStandardMaterial({ color: '#b5683f', vertexColors: true, roughness: 0.85 }); const inner = { value: new THREE.Color() };
-    skin.onBeforeCompile = (shader) => { shader.uniforms.uHot = hot; shader.uniforms.uInner = inner; shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCut; varying float vCut;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = aCut;'); shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uHot; uniform vec3 uInner; varying float vCut;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uInner * (0.25 + uHot * 2.4) * smoothstep(0.55, 1.0, vCut) + vec3(0.9, 0.75, 0.62) * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * 0.35;'); };
+    const hot = { value: 0 }; const inner = { value: new THREE.Color() }; const skin = cutStone('#b5683f', hot, inner, 0.25, 0.35);
     const group = new THREE.Group(); group.visible = false; const body = new THREE.Mesh(whole, skin); const pieces = halves.map((g) => new THREE.Mesh(g, skin)); const marker = new THREE.Group(); marker.add(new THREE.Mesh(cone, orange)); const band = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.26, 0.2, 24), white); band.position.y = 0.05; marker.add(band); const foot = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.07, 0.9), orange); foot.position.y = -0.55; marker.add(foot);
     group.add(body, ...pieces, marker); group.traverse((part) => { part.castShadow = true; }); stage.add(group);
     return { group, body, pieces, marker, skin, hot, inner, kind: 'rock' as Kind, size: 0.5, p: new THREE.Vector2(), v: new THREE.Vector2(), spin: new THREE.Vector3(), cut: -1, side: new THREE.Vector2(), live: false };

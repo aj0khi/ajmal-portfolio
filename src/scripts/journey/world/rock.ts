@@ -2,6 +2,7 @@
 // sides in world space (so no two stones share a pattern), its normal map, sandstone beds drawn by
 // height where asked, and dust lying on whatever faces up.
 import * as THREE from 'three';
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { fbm, seeded, smoothstep } from '../util';
 import { noiseGlsl, noiseMap, picture } from './surfaces';
 import { strata } from './textures';
@@ -39,6 +40,27 @@ export function rockMaterial({ tint = '#a4623c', beds = false, dust = '#d59a6a',
   return material;
 }
 
+/** Stone that can be picked up, thrown and cut. The same photograph, fixed to the stone instead of the world,
+ *  and a cut face (`aCut` marks it) that shows fresh rock and glows with `hot` in the colour of `inner`. */
+export function cutStone(tint: string, hot: { value: number }, inner: { value: THREE.Color }, rest = 0, rim = 0) {
+  const material = new THREE.MeshStandardMaterial({ color: tint, roughness: 0.93, vertexColors: true }); const uniforms = { uRock: { value: picture('surfaces/rock', true) }, uRockN: { value: picture('surfaces/rock-n', false) }, uHot: hot, uInner: inner, uRest: { value: rest }, uRim: { value: rim } };
+  material.customProgramCacheKey = () => 'cut-stone';
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float aCut; varying float vCut; varying vec3 vAt; varying vec3 vFacing; varying mat3 vTurn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCut = aCut; vAt = position; vFacing = normal; vTurn = mat3(modelViewMatrix);');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D uRock, uRockN; uniform float uHot, uRest, uRim; uniform vec3 uInner; varying float vCut; varying vec3 vAt; varying vec3 vFacing; varying mat3 vTurn; vec3 facing, share;')
+      .replace('#include <map_fragment>', `facing = normalize(vFacing); share = pow(abs(facing), vec3(4.0)); share /= share.x + share.y + share.z; float grain = (texture2D(uRock, vAt.zy / 1.7).r * share.x + texture2D(uRock, vAt.xz / 1.7).r * share.y + texture2D(uRock, vAt.xy / 1.7).r * share.z) / 0.42;
+        diffuseColor.rgb *= mix(mix(1.0, grain, 0.9), 1.25 + 0.2 * grain, smoothstep(0.55, 1.0, vCut));`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        { vec2 a = texture2D(uRockN, vAt.zy / 1.7).xy * 2.0 - 1.0; vec2 b = texture2D(uRockN, vAt.xz / 1.7).xy * 2.0 - 1.0; vec2 c = texture2D(uRockN, vAt.xy / 1.7).xy * 2.0 - 1.0; vec3 slope = vec3(0.0, a.y, a.x) * share.x + vec3(b.x, 0.0, b.y) * share.y + vec3(c.x, c.y, 0.0) * share.z; normal = normalize(vTurn * normalize(facing + slope * mix(1.1, 0.35, vCut))); }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        totalEmissiveRadiance += uInner * (uRest + uHot * 2.4) * smoothstep(0.55, 1.0, vCut) + vec3(0.9, 0.75, 0.62) * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0) * uRim;`);
+  };
+  return material;
+}
+/** Smooth where the stone is worn, sharp where it broke. */
+export const weather = (g: THREE.BufferGeometry, crease = 0.7) => { g.deleteAttribute('uv'); return toCreasedNormals(g, crease); };
+
 /** A hoodoo: a pillar worn away under a slab too hard to wear. Soft beds bite in, hard ones stand
  *  out, and the cap overhangs. Returned as two parts, stem and cap, standing on y = 0. */
 export function hoodooGeometry(seed: number, height = 1) {
@@ -75,7 +97,7 @@ export function boulderGeometry(seed: number, detail = 4) {
     v.fromBufferAttribute(p, i); cuts.forEach(({ n, d }) => { const over = v.dot(n) - d; if (over > 0) v.addScaledVector(n, -over * 0.9); }); // broken faces
     v.multiplyScalar(0.9 + (fbm(v.x * 1.7 + 9 + seed, v.y * 1.7 + v.z * 2.1 + 9, 4) - 0.46) * 0.5); p.setXYZ(i, v.x, v.y * 0.82, v.z);
   }
-  g.computeVertexNormals(); return g;
+  return weather(g, 0.55);
 }
 
 /** Hoodoos standing about in the badlands wherever the ground is open. */

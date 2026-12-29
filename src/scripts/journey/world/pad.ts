@@ -18,8 +18,8 @@ export function launchPad() {
   for (let i = 0; i < 24000; i += 1) { const v = Math.random() < 0.5 ? 60 : 210; c.fillStyle = `rgba(${v},${v},${v - 6},${Math.random() * 0.1})`; c.fillRect(Math.random() * N, Math.random() * N, 1 + Math.random() * 3, 1 + Math.random() * 3); }
   c.strokeStyle = 'rgba(60,58,54,0.5)'; c.lineWidth = 3; for (let i = 0; i <= 8; i += 1) { const p = (i / 8) * N; c.beginPath(); c.moveTo(p, 0); c.lineTo(p, N); c.moveTo(0, p); c.lineTo(N, p); c.stroke(); }
   c.translate(N / 2, N / 2);
-  c.strokeStyle = '#ffc400'; c.lineWidth = 16; c.beginPath(); c.arc(0, 0, N * 0.44, 0, 7); c.stroke(); c.strokeStyle = '#e8e4da'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, N * 0.3, 0, 7); c.stroke();
-  for (let i = 0; i < 48; i += 1) { c.save(); c.rotate((i / 48) * Math.PI * 2); c.fillStyle = i % 2 ? '#1c1c1e' : '#ffc400'; c.fillRect(N * 0.462, -N * 0.03, N * 0.03, N * 0.06); c.restore(); }
+  c.strokeStyle = '#d3a93a'; c.lineWidth = 16; c.beginPath(); c.arc(0, 0, N * 0.44, 0, 7); c.stroke(); c.strokeStyle = '#e8e4da'; c.lineWidth = 9; c.beginPath(); c.arc(0, 0, N * 0.3, 0, 7); c.stroke();
+  for (let i = 0; i < 48; i += 1) { c.save(); c.rotate((i / 48) * Math.PI * 2); c.fillStyle = i % 2 ? '#1c1c1e' : '#d3a93a'; c.fillRect(N * 0.462, -N * 0.03, N * 0.03, N * 0.06); c.restore(); }
   for (let i = 0; i < 260; i += 1) { c.save(); c.rotate(Math.random() * 7); const l = N * (0.12 + Math.random() ** 2 * 0.36); const g = c.createLinearGradient(0, 0, l, 0); g.addColorStop(0, `rgba(18,16,15,${0.16 + Math.random() * 0.2})`); g.addColorStop(1, 'rgba(18,16,15,0)'); c.fillStyle = g; c.beginPath(); c.moveTo(0, -4); c.lineTo(l, -(6 + Math.random() * 20)); c.lineTo(l, 6 + Math.random() * 20); c.lineTo(0, 4); c.fill(); c.restore(); }
   const top = new THREE.CanvasTexture(canvas); top.colorSpace = THREE.SRGBColorSpace; top.anisotropy = 8;
   const RADIUS = 14; const HOLE = 2.7; const face = new THREE.Shape(); face.absarc(0, 0, RADIUS, 0, Math.PI * 2, false); const hole = new THREE.Path(); hole.absarc(0, 0, HOLE, 0, Math.PI * 2, true); face.holes.push(hole);
@@ -29,10 +29,10 @@ export function launchPad() {
   // The flame hole: a scorched well with a deflector in the bottom.
   const soot = paint('#1b1917', { roughness: 0.95, side: THREE.BackSide }); add(new THREE.CylinderGeometry(HOLE, HOLE, 3, 40, 1, true), soot, 0, -0.3, 0); add(new THREE.ConeGeometry(HOLE, 1.7, 40), paint('#33302c', { roughness: 0.7, metalness: 0.4 }), 0, -0.9, 0);
   const steel = paint('#6a6f76', { metalness: 0.7, roughness: 0.4 }); add(new THREE.TorusGeometry(HOLE + 0.12, 0.14, 10, 56).rotateX(Math.PI / 2), steel, 0, 1.22, 0);
-  for (let i = 0; i < 4; i += 1) { const a = (i / 4) * Math.PI * 2; const clamp = add(new THREE.BoxGeometry(0.5, 1.0, 0.9), paint('#ffbf00', { roughness: 0.5 }), Math.cos(a) * 3.15, 1.7, Math.sin(a) * 3.15); clamp.rotation.y = -a; }
+  for (let i = 0; i < 4; i += 1) { const a = (i / 4) * Math.PI * 2; const clamp = add(new THREE.BoxGeometry(0.5, 1.0, 0.9), paint('#c9a03a', { roughness: 0.5 }), Math.cos(a) * 3.15, 1.7, Math.sin(a) * 3.15); clamp.rotation.y = -a; }
 
   // The service tower.
-  const red = paint('#e2200f', { roughness: 0.5, metalness: 0.35 }); const bars: THREE.BufferGeometry[] = []; const X = -8.4; const Z = -2; const HALF = 1.9; const TALL = 43; const FLOOR = 3.58;
+  const red = paint('#a53a2c', { roughness: 0.5, metalness: 0.35 }); const bars: THREE.BufferGeometry[] = []; const X = -8.4; const Z = -2; const HALF = 1.9; const TALL = 43; const FLOOR = 3.58;
   const bar = (a: [number, number, number], b: [number, number, number], r: number) => { const from = new THREE.Vector3(...a); const to = new THREE.Vector3(...b); const l = from.distanceTo(to); const g = new THREE.CylinderGeometry(r, r, l, 7, 1, true); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize())); g.translate((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); bars.push(g); };
   const corners: [number, number][] = [[-HALF, -HALF], [HALF, -HALF], [HALF, HALF], [-HALF, HALF]];
   corners.forEach(([x, z]) => bar([X + x, 1.2, Z + z], [X + x, 1.2 + TALL, Z + z], 0.16));
@@ -61,7 +61,7 @@ export function launchPad() {
     still.add(rack); const flare = new THREE.Sprite(glow); flare.position.set(x, 20, z).multiplyScalar(0.985); flare.scale.setScalar(9); group.add(flare); flares.push(flare);
   });
   const white = paint('#dcdad3', { roughness: 0.4 }); add(new THREE.SphereGeometry(3.1, 32, 24), white, 13, 13, -19); [0, 1, 2, 3, 4].forEach((i) => { const a = (i / 5) * Math.PI * 2; const leg = add(new THREE.CylinderGeometry(0.17, 0.2, 12.6, 10), white, 13 + Math.cos(a) * 2.6, 6.2, -19 + Math.sin(a) * 2.6); leg.castShadow = true; }); add(new THREE.CylinderGeometry(0.42, 0.42, 10, 16), white, 13, 5, -19); add(new THREE.TorusGeometry(3.12, 0.12, 8, 48).rotateX(Math.PI / 2), steel, 13, 13, -19);
-  [0, 0.42, 0.84].forEach((d, i) => { const run = new THREE.CatmullRomCurve3([[13 + d, 0.35, -19], [11 + d, 0.35, -14], [9.4 + d, 1.36, -10.4], [5 + d * 0.6, 1.38, -4.5], [2.4 + d * 0.4, 1.38, -2.6]].map(([x, y, z]) => new THREE.Vector3(x, y, z))); add(new THREE.TubeGeometry(run, 40, 0.13, 8), i === 1 ? paint('#ffbf00') : steel); });
+  [0, 0.42, 0.84].forEach((d, i) => { const run = new THREE.CatmullRomCurve3([[13 + d, 0.35, -19], [11 + d, 0.35, -14], [9.4 + d, 1.36, -10.4], [5 + d * 0.6, 1.38, -4.5], [2.4 + d * 0.4, 1.38, -2.6]].map(([x, y, z]) => new THREE.Vector3(x, y, z))); add(new THREE.TubeGeometry(run, 40, 0.13, 8), i === 1 ? paint('#c9a03a') : steel); });
   mergeStatic(still);
   return { group, light(amount: number) { lens.emissiveIntensity = amount * 3; glow.opacity = amount * 0.5; flares.forEach((flare) => { flare.visible = amount > 0.01; }); } };
 }
@@ -78,7 +78,7 @@ export function hullSkin() {
   // The intertank: close-set stringers.
   for (let x = 0; x < 200; x += 1) { h.fillStyle = x % 2 ? '#a4a4a4' : '#606060'; h.fillRect((x * W) / 200, row * 6, W / 200, row); } c.fillStyle = 'rgba(40,42,46,0.1)'; c.fillRect(0, row * 6, W, row);
   // Black roll-pattern blocks and a red band.
-  c.fillStyle = '#202227'; [0, 0.5].forEach((o) => { c.fillRect(W * o, row * 0.4, W * 0.25, row * 1.4); c.fillRect(W * (o + 0.25) % W, row * 1.8, W * 0.25, row * 1.4); }); c.fillStyle = '#e0150c'; c.fillRect(0, row * 5.62, W, row * 0.3);
+  c.fillStyle = '#202227'; [0, 0.5].forEach((o) => { c.fillRect(W * o, row * 0.4, W * 0.25, row * 1.4); c.fillRect(W * (o + 0.25) % W, row * 1.8, W * 0.25, row * 1.4); }); c.fillStyle = '#a5301f'; c.fillRect(0, row * 5.62, W, row * 0.3);
   // Its name, up the side, twice round.
   c.fillStyle = '#23252a'; c.textAlign = 'center'; c.textBaseline = 'middle'; [0.25, 0.75].forEach((o) => { c.save(); c.translate(W * o, row * 9.4); c.rotate(-Math.PI / 2); c.scale(1, 0.62); c.font = '800 190px "Arial Narrow", sans-serif'; c.fillText('DRIVEWAY', 0, 0); c.restore(); });
   for (let i = 0; i < 420; i += 1) { const x = Math.random() * W; const y = Math.random() * H; const l = 40 + Math.random() * 340; const g = c.createLinearGradient(0, y, 0, y + l); g.addColorStop(0, `rgba(80,76,70,${Math.random() * 0.1})`); g.addColorStop(1, 'rgba(80,76,70,0)'); c.fillStyle = g; c.fillRect(x, y, 1 + Math.random() * 7, l); }

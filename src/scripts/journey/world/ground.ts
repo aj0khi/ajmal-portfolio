@@ -49,7 +49,9 @@ export function groundMaterial() {
         float drift = smoothstep(0.35, 0.65, fbm3(vGround.xz * 0.09));
         vec3 turf = mix(across(uMeadow, 2.6, blend), across(uMeadow, 7.3, blend), 0.25 + 0.5 * drift);
         float light = dot(turf, vec3(0.3, 0.59, 0.11)) / 0.085;
-        lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.2) * broad;
+        lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.36) * broad;
+        // The same clumps and dry patches the blades take their colour from (foliage.ts), so a field reads as one.
+        { float straw = smoothstep(0.45, 0.95, textureLod(noiseMap, vGround.xz * 0.0043, 0.0).r * 0.6 + textureLod(noiseMap, vGround.xz * 0.00036 + 0.31, 0.0).r * 0.5); vec3 tinted = lawn * vColor.rgb; lawn = mix(lawn, tinted.g * vec3(1.18, 0.96, 0.46) / max(vColor.rgb, vec3(0.05)), straw * 0.5); }
         // Where a hill gets steep the turf breaks: grey ledges through the green, darker grass and
         // heather in the hollows between.
         float steep = 1.0 - upright.y;
@@ -57,7 +59,7 @@ export function groundMaterial() {
           vec3 bare = 1.0 / max(vColor.rgb, vec3(0.05)); float tear = fbm3(vec2(vGround.x + vGround.z * 0.6, vGround.y * 2.6) * 0.16); float fray = fbm3(vGround.xz * 0.42 + vGround.y * 0.3);
           float ledge = smoothstep(0.5, 0.6, tear * 0.72 + fray * 0.3 + (steep - 0.3) * 0.45) * smoothstep(0.16, 0.3, steep);
           lawn *= mix(1.0, 0.62 + 0.7 * fray, smoothstep(0.12, 0.3, steep));
-          lawn = mix(lawn, bare * vec3(0.30, 0.07, 0.26) * light, 0.55 * smoothstep(0.6, 0.72, fbm3(vGround.xz * 0.2 + 31.0)) * smoothstep(0.14, 0.26, steep));
+          lawn = mix(lawn, bare * vec3(0.19, 0.135, 0.12) * light, 0.45 * smoothstep(0.6, 0.72, fbm3(vGround.xz * 0.2 + 31.0)) * smoothstep(0.14, 0.26, steep));
           if (ledge > 0.01) { float grain = across(uRock, 7.0, blend).r / 0.42; lawn = mix(lawn, bare * vec3(0.27, 0.25, 0.235) * grain * (0.7 + 0.6 * fray), ledge); }
         }
         if (abs(uSeason.z) > 0.0) {
@@ -73,7 +75,7 @@ export function groundMaterial() {
         float gritLight = dot(grit, vec3(0.3, 0.59, 0.11)) / 0.23;
         float bed = vGround.y + sin(vGround.x * 0.045 + vGround.z * 0.03) * 1.6 + sin(vGround.z * 0.13 - vGround.x * 0.09) * 0.5 + (fbm2(vGround.xz * 0.35) - 0.5) * 0.9;
         float cliff = smoothstep(0.1, 0.38, 1.0 - upright.y) * smoothstep(0.6, 3.0, vGround.y);
-        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.86); stone = mix(vec3(dot(stone, vec3(0.3, 0.59, 0.11))), stone, 1.14);
+        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.86); stone = mix(vec3(dot(stone, vec3(0.3, 0.59, 0.11))), stone, 1.02);
         // Two scales of the same cliff face, traded in broad drifts, so no patch is seen twice.
         float face = 0.0;
         if (cliff > 0.01) {
@@ -138,7 +140,8 @@ export function roadMaterial() {
           crack = (1.0 - smoothstep(0.004, 0.022, cracks(bent * 0.42))) * smoothstep(0.5, 0.66, worn);
         }
         float patched = smoothstep(0.66, 0.675, vnoise(vRoad.xy * 0.13 + 3.0));
-        diffuseColor.rgb *= 0.52 * (0.8 + worn * 0.45) * (1.0 - tracks * 0.16) * (1.0 - patched * 0.34) * (1.0 - crack * 0.75);
+        // Aged asphalt: pale grey, darker where tyres polish it, one shade off where it was patched.
+        vec3 plain = textureLod(map, vMapUv, 9.0).rgb; diffuseColor.rgb = mix(plain, diffuseColor.rgb, 0.42); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.333))), diffuseColor.rgb, 0.4) * 0.82 * (0.93 + worn * 0.16) * (1.0 - tracks * 0.13) * (1.0 - patched * 0.16) * (1.0 - crack * 0.6);
         damp = uWet * smoothstep(0.47, 0.66, fbm2(vRoad.xy * 0.42 + 11.0) + tracks * 0.05);
         diffuseColor.rgb *= (1.0 - damp * 0.45) * underCloud(vRoad.xy);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor - tracks * 0.1, 0.0, 1.0), 0.17, damp);')

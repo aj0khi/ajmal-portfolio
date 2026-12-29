@@ -15,7 +15,7 @@ const RISE = (56 * Math.PI) / 180; const SOFT = 5.5; const HARD = 8.9; const G =
 
 function leather(money: boolean) {
   const canvas = document.createElement('canvas'); canvas.width = 512; canvas.height = 256; const c = canvas.getContext('2d')!; const random = seeded(9);
-  if (money) ['#0b4fd6', '#ffc800', '#0b4fd6', '#ffc800'].forEach((tone, i) => { c.fillStyle = tone; c.fillRect(i * 128, 0, 128, 256); }); else { c.fillStyle = '#e2661a'; c.fillRect(0, 0, 512, 256); }
+  if (money) ['#0b4fd6', '#d6a437', '#0b4fd6', '#d6a437'].forEach((tone, i) => { c.fillStyle = tone; c.fillRect(i * 128, 0, 128, 256); }); else { c.fillStyle = '#e2661a'; c.fillRect(0, 0, 512, 256); }
   for (let i = 0; i < 5200; i += 1) { c.fillStyle = random() < 0.5 ? 'rgba(0,0,0,0.1)' : 'rgba(255,255,255,0.08)'; c.fillRect(random() * 512, random() * 256, 2, 2); }
   c.strokeStyle = '#1a0f0a'; c.lineWidth = 5; [0, 128, 256, 384, 512].forEach((x) => { c.beginPath(); c.moveTo(x, 0); c.lineTo(x, 256); c.stroke(); }); c.beginPath(); c.moveTo(0, 128); c.lineTo(512, 128); c.stroke();
   [64, 320].forEach((x) => { c.beginPath(); c.ellipse(x, 128, 92, 74, 0, 0, 7); c.stroke(); });
@@ -57,7 +57,7 @@ export function driveway(house: THREE.Group): Interaction['update'] {
     if (p.z - BALL < 4.06 && v.z < 0) { p.z = 4.06 + BALL; v.z *= -0.45; }
     if (p.y < BALL + 0.09 && v.y < 0) { p.y = BALL + 0.09; v.y *= -0.66; v.x *= 0.8; v.z *= 0.8; if (v.y > 1) sound.play('thud'); }
     if (!counted && was.y >= RIM.y && p.y < RIM.y && Math.hypot(p.x - RIM.x, p.z - RIM.z) < HOLE - 0.03) {
-      counted = true; made += 1; const worth = (touched ? 1 : 2) * (shotNo % 2 ? 2 : 1); score += worth; v.x *= 0.25; v.z *= 0.25; v.y *= 0.6; sound.play('cloth'); sound.play(touched ? 'eat' : 'rock'); sparks.throw(RIM.x, RIM.y - 0.15, RIM.z, touched ? 12 : 34, 1.7, shotNo % 2 ? '#ffc800' : '#ff8a3c', 0.8, 0.8);
+      counted = true; made += 1; const worth = (touched ? 1 : 2) * (shotNo % 2 ? 2 : 1); score += worth; v.x *= 0.25; v.z *= 0.25; v.y *= 0.6; sound.play('cloth'); sound.play(touched ? 'eat' : 'rock'); sparks.throw(RIM.x, RIM.y - 0.15, RIM.z, touched ? 12 : 34, 1.7, shotNo % 2 ? '#d6a437' : '#ff8a3c', 0.8, 0.8);
     }
   };
   return (_time, dt) => {

@@ -1,6 +1,7 @@
 // Procedural models of the projects, placed at the journey's stops. Each returns an object and
 // an update hook that receives `wake` (0 = the rover is far away, 1 = it is parked here).
 import * as THREE from 'three';
+import { mergeStatic } from '../util';
 import { loadUrdf } from './urdf';
 
 export interface Sculpture {
@@ -248,27 +249,27 @@ export function snakeBoard(): Sculpture {
 export function roverLoop(): Sculpture {
   const object = new THREE.Group();
   const rover = new THREE.Group();
-  const chassis = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.3), standard(palette.bone, { roughness: 0.6 }));
-  chassis.position.y = 0.12;
-  chassis.castShadow = true;
-  rover.add(chassis);
-  const wheelGeometry = new THREE.CylinderGeometry(0.075, 0.075, 0.05, 20);
-  wheelGeometry.rotateX(Math.PI / 2);
-  [[-0.13, 0.17], [0.13, 0.17], [-0.13, -0.17], [0.13, -0.17]].forEach(([x, z]) => {
-    const wheel = new THREE.Mesh(wheelGeometry, standard(0x111111));
-    wheel.position.set(x, 0.075, z);
-    rover.add(wheel);
-  });
-  const sonarMaterial = new THREE.MeshBasicMaterial({ color: palette.data, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
+  // The hobby-kit build: two clear decks on brass standoffs, a geared motor at each wheel, the sonar's
+  // two silver cans looking ahead, a battery box behind and a board of jumper wires on top.
+  const kit = new THREE.Group(); const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const part = new THREE.Mesh(g, m); part.position.set(x, y, z); part.rotation.set(rx, ry, rz); part.castShadow = true; kit.add(part); };
+  const deck = standard(0xdfe3e2, { roughness: 0.2 }); const brass = standard(0xb08d4a, { metalness: 0.8, roughness: 0.35 }); const black = standard(0x15171a, { roughness: 0.85 }); const yellow = standard(0xcf9b2c, { roughness: 0.5 }); const silver = standard(0xc4c9cd, { metalness: 0.9, roughness: 0.25 }); const board = standard(0x27598a, { roughness: 0.5 });
+  [0.1, 0.17].forEach((y) => put(new THREE.BoxGeometry(0.44, 0.009, 0.24), deck, 0, y, 0)); [-0.19, 0.19].forEach((x) => [-0.1, 0.1].forEach((z) => put(new THREE.CylinderGeometry(0.006, 0.006, 0.07, 8), brass, x, 0.135, z)));
+  [[-0.13, 0.15], [0.13, 0.15], [-0.13, -0.15], [0.13, -0.15]].forEach(([x, z]) => { const out = Math.sign(z); put(new THREE.BoxGeometry(0.11, 0.036, 0.034), yellow, x + 0.02, 0.078, z - out * 0.032); put(new THREE.TorusGeometry(0.06, 0.017, 10, 26), black, x, 0.075, z + out * 0.012); put(new THREE.CylinderGeometry(0.048, 0.048, 0.024, 20), yellow, x, 0.075, z + out * 0.012, Math.PI / 2); put(new THREE.CylinderGeometry(0.012, 0.012, 0.03, 10), black, x, 0.075, z + out * 0.014, Math.PI / 2); });
+  put(new THREE.BoxGeometry(0.012, 0.05, 0.12), board, 0.215, 0.205, 0); [-0.032, 0.032].forEach((z) => put(new THREE.CylinderGeometry(0.02, 0.02, 0.03, 18), silver, 0.236, 0.208, z, 0, 0, Math.PI / 2));
+  put(new THREE.BoxGeometry(0.13, 0.036, 0.13), black, -0.13, 0.194, 0); put(new THREE.BoxGeometry(0.13, 0.014, 0.1), board, 0.05, 0.186, 0); put(new THREE.BoxGeometry(0.03, 0.012, 0.03), black, 0.04, 0.198, 0.01); put(new THREE.CylinderGeometry(0.004, 0.004, 0.13, 6), black, -0.19, 0.25, -0.08);
+  [[0xa5402f, 0.02], [0x3f7a55, -0.015], [0xc9a23a, -0.04]].forEach(([tone, z]) => put(new THREE.TubeGeometry(new THREE.QuadraticBezierCurve3(new THREE.Vector3(0.06, 0.195, z), new THREE.Vector3(0.14, 0.275, z * 1.4), new THREE.Vector3(0.21, 0.215, z)), 12, 0.0035, 5), standard(tone), 0, 0, 0));
+  rover.add(mergeStatic(kit));
+  const sonarMaterial = new THREE.MeshBasicMaterial({ color: palette.data, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false });
   const sonar = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.7, 24, 1, true), sonarMaterial);
   sonar.rotation.z = Math.PI / 2;
   sonar.position.set(0.56, 0.13, 0);
   rover.add(sonar);
   object.add(rover);
   const pillars = [[0.75, 0.15], [-0.55, -0.5], [-0.35, 0.65]].map(([x, z]) => {
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 20), standard(0x5b6b6a));
-    pillar.position.set(x, 0.25, z);
-    pillar.castShadow = true;
+    // Traffic drums, the kind every Alberta roadwork season brings out.
+    const pillar = new THREE.Group(); pillar.position.set(x, 0, z); const orange = standard(0xc25a26, { roughness: 0.55 }); const white = standard(0xe8e6df, { roughness: 0.4 }); const foot = standard(0x17181a, { roughness: 0.9 });
+    const band = (r0: number, r1: number, y: number, h: number, m: THREE.Material) => { const part = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 28), m); part.position.y = y; part.castShadow = true; pillar.add(part); };
+    band(0.115, 0.115, 0.012, 0.024, foot); [[0.094, 0.05, 0], [0.09, 0.098, 1], [0.086, 0.146, 0], [0.082, 0.194, 1], [0.078, 0.242, 0]].forEach(([r, y, pale]) => band(r, r - 0.002, y, 0.048, pale ? white : orange)); band(0.05, 0.046, 0.274, 0.016, orange); mergeStatic(pillar);
     object.add(pillar);
     return pillar.position;
   });

@@ -48,9 +48,9 @@ const tiltShift = (vignette: boolean) => ({
 // sunlit wall (around 1) stays crisp and lamps, flames and the sun (several times that) glow.
 export type Look = 'earth' | 'space' | 'moon';
 const blooms: Record<Look, [number, number, number]> = {
-  earth: [1.4, 0.45, 0.55],
-  space: [1.2, 0.7, 0.6],
-  moon: [1.6, 0.35, 0.4]
+  earth: [4.5, 0.16, 0.6],
+  space: [2.4, 0.4, 0.6],
+  moon: [5, 0.14, 0.45]
 };
 
 export function createPost(renderer: THREE.WebGLRenderer) {

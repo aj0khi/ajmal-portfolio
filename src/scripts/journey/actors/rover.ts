@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { paints } from '../paints';
+import { softDot } from '../util';
 import { foil, solarCells } from '../world/textures';
 
 const WHEEL_RADIUS = 0.38;
@@ -16,6 +17,11 @@ export function createRover() {
   const object = new THREE.Group();
   const body = new THREE.Group();
   object.add(body);
+  // Where it touches, whatever the sun is doing: light can't get in under it.
+  const contact = new THREE.Group(); object.add(contact);
+  { const shade = new THREE.MeshBasicMaterial({ map: softDot(), color: '#05070b', transparent: true, opacity: 0.62, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const patch = (w: number, d: number, x: number, z: number) => { const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), shade); mesh.position.set(x, 0.035, z); mesh.renderOrder = 1; contact.add(mesh); };
+    patch(4.2, 5.2, 0, 0); [-0.95, 0, 0.95].forEach((z) => [-1.12, 1.12].forEach((x) => patch(0.95, 1.25, x, z))); }
 
   const shell = new THREE.MeshStandardMaterial({ color: 0xe9e5db, roughness: 0.55, metalness: 0.1 });
   const dark = new THREE.MeshStandardMaterial({ color: 0x26272c, roughness: 0.8, metalness: 0.2 });

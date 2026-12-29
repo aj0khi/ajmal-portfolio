@@ -2,13 +2,16 @@
 // Each frame asks the director for the scene at the current journey position and renders it.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { FLIGHT } from '../../data/journey';
 import { wireControls, wireKiosks } from './controls';
 import { game } from './game';
 import { closeup } from './closeup';
 import { createDirector } from './director';
 import { wireExtras } from './extras';
+import { keep } from './keep';
 import type { Loader } from './loader';
 import { createBlueprint } from './blueprint';
+import { setLook } from './look';
 import { createPost } from './post';
 import { frameWatch, guessTier, tierNames, tiers, type Tier } from './quality';
 import { createScroll } from './scroll';
@@ -20,12 +23,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   if (!canvas || !track) throw new Error('journey markup missing');
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  // ACES fades bright colours toward white; put a little of the colour back inside the curve
-  // itself, so every tier gets it without another pass over the screen. Strong colours get more
-  // than near-greys; greens get least, or the lawns shout down everything standing on them.
-  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('color = ACESOutputMat * color;', 'color = ACESOutputMat * color;\n\t{ float grey = dot(color, vec3(0.2126, 0.7152, 0.0722)); float full = max(color.r, max(color.g, color.b)); float pure = (full - min(color.r, min(color.g, color.b))) / max(full, 1e-4);\n\tcolor = max(mix(vec3(grey), color, 1.18 + 0.3 * smoothstep(0.08, 0.5, pure) * (1.0 - 0.95 * smoothstep(0.0, 0.35, (color.g - max(color.r, color.b)) / max(full, 1e-4)))), vec3(0.0)); }');
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  setLook(renderer);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 6000);
@@ -162,6 +160,14 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     arrive();
   }
 
+  // Everything in the scene that moves by itself runs off this clock, so a visitor can hold it still
+  // ("Pause motion" in the Play panel). It eases to a stop, and runs again on its own for the flight,
+  // a game or a close-up, which are the visitor's own doing.
+  const clock = { at: performance.now() / 1000, rate: 1, held: false };
+  const holders = [...document.querySelectorAll<HTMLButtonElement>('[data-pause-motion]')];
+  const hold = (on: boolean) => { clock.held = on; document.documentElement.classList.toggle('is-held', on); holders.forEach((button) => button.setAttribute('aria-pressed', String(on))); };
+  if (reducedMotion.matches) holders.forEach((button) => { button.hidden = true; }); // it is all still already
+  else { hold(keep.get('held') === 'yes'); if (clock.held) clock.rate = 0; holders.forEach((button) => button.addEventListener('click', () => { hold(!clock.held); keep.set('held', clock.held ? 'yes' : 'no'); })); }
   let last = performance.now();
   let tick = 0;
   let ready = false;
@@ -186,7 +192,10 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
       }
       shown = p;
     }
-    const out = director.frame(p, now / 1000, dt, camera, pointer, cuts ? Math.round(arrived) : arrived);
+    const flowing = !clock.held || game.phase !== 'off' || closeup.current !== null || director.explore.active || director.lander.active || (p > FLIGHT - 0.98 && p < FLIGHT - 0.02) ? 1 : 0;
+    clock.rate += (flowing - clock.rate) * (1 - Math.exp(-dt * 5)); if (Math.abs(flowing - clock.rate) < 0.004) clock.rate = flowing;
+    clock.at += elapsed * clock.rate;
+    const out = director.frame(p, clock.at, dt, camera, pointer, cuts ? Math.round(arrived) : arrived, clock.rate);
     // Parallax: the camera drifts a little with the cursor and turns back toward what it was
     // looking at, so near things slide against far ones and the model reads as solid. Eased,
     // hover-only, and off with reduced motion.
@@ -237,7 +246,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
       }
       focus += (target - focus) * (1 - Math.exp(-dt * 6));
       // A trace of the tilt-shift only: at full strength it makes the world look like a model.
-      post.render(out.scene, camera, out.look, out.tilt * 0.3, focus);
+      post.render(out.scene, camera, out.look, 0, focus);
     } else renderer.render(out.scene, camera);
     blueprint.draw(out.scene, camera, [director.meadow], out.scene !== earthScene, !post);
     if (snap) { const done = snap; snap = null; done(canvas); } // the picture only exists until this frame ends

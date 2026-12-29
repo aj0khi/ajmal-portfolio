@@ -91,6 +91,7 @@ html.is-exploring .journey { touch-action: none; }
 }
 @media (max-width: 899px), (orientation: portrait) { .j-sound span { display: none; } }
 @media (prefers-reduced-motion: reduce) { .j-spot i::after, .j-sound[aria-pressed='true'] b { animation: none; } }
+.is-held :is(.j-spot i::after, .j-cue i::after, .j-sound b) { animation-play-state: paused; }
 
 /* ---------- Close-ups ---------- */
 .j-closeup { display: none; }

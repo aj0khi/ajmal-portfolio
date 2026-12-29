@@ -11,21 +11,21 @@ import { castConcrete, metricBox, surfaceMaterial } from './surfaces';
 type Point = [number, number];
 interface Skin { bay: number; floor: number; mullion: number; spandrel: number; solid: string; glass: string; grid?: number }
 const skins = {
-  bow: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.24, solid: '#a8d4ea', glass: '#2f9fd8', grid: 1 },
-  blue: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.2, solid: '#4f8fc8', glass: '#1470d0' },
-  sky: { bay: 1.9, floor: 1.7, mullion: 0.06, spandrel: 0.12, solid: '#cfeeee', glass: '#28c0c4' },
-  granite: { bay: 1.6, floor: 1.7, mullion: 0.03, spandrel: 0.52, solid: '#c2381c', glass: '#2f6d98' },
-  pink: { bay: 1.3, floor: 1.7, mullion: 0.24, spandrel: 0.3, solid: '#f09a66', glass: '#1fa283' },
-  steel: { bay: 1.4, floor: 1.7, mullion: 0.09, spandrel: 0.3, solid: '#8fb8d8', glass: '#2b8ae6' },
-  sand: { bay: 1.8, floor: 1.8, mullion: 0.2, spandrel: 0.46, solid: '#eab83e', glass: '#2a7cb0' },
-  campus: { bay: 1.9, floor: 2.25, mullion: 0.05, spandrel: 0.05, solid: '#f4f4ee', glass: '#7fd8c4', grid: 2 },
-  lab: { bay: 1.75, floor: 4.3, mullion: 0.045, spandrel: 0.04, solid: '#20262e', glass: '#2fb0c8' },
-  dark: { bay: 1.5, floor: 1.7, mullion: 0.06, spandrel: 0.34, solid: '#1f3f78', glass: '#2f86e6' }
+  bow: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.24, solid: '#a3b3bd', glass: '#5f8aa3', grid: 1 },
+  blue: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.2, solid: '#71869a', glass: '#3f6d96' },
+  sky: { bay: 1.9, floor: 1.7, mullion: 0.06, spandrel: 0.12, solid: '#c8d0d2', glass: '#7aa6b0' },
+  granite: { bay: 1.6, floor: 1.7, mullion: 0.03, spandrel: 0.52, solid: '#8b5444', glass: '#5a6d78' },
+  pink: { bay: 1.3, floor: 1.7, mullion: 0.24, spandrel: 0.3, solid: '#bc9e8a', glass: '#6a8e86' },
+  steel: { bay: 1.4, floor: 1.7, mullion: 0.09, spandrel: 0.3, solid: '#98a4ad', glass: '#5c7e99' },
+  sand: { bay: 1.8, floor: 1.8, mullion: 0.2, spandrel: 0.46, solid: '#c3b08c', glass: '#5d7684' },
+  campus: { bay: 1.9, floor: 2.25, mullion: 0.05, spandrel: 0.05, solid: '#e9e9e4', glass: '#a6c8c2', grid: 2 },
+  lab: { bay: 1.75, floor: 4.3, mullion: 0.045, spandrel: 0.04, solid: '#2a2f35', glass: '#7ba6b0' },
+  dark: { bay: 1.5, floor: 1.7, mullion: 0.06, spandrel: 0.34, solid: '#37424f', glass: '#537691' }
 } satisfies Record<string, Skin>;
 
 const MAX = 32;
 const uniforms = {
-  uNight: { value: 0 },
+  uNight: { value: 0 }, uClock: { value: 0 },
   uLit: { value: new Array<number>(MAX).fill(0.3) }, // share of rooms with their lights on
   uRise: { value: new Array<number>(MAX).fill(-1) } // metres up to which every room is lit
 };
@@ -39,7 +39,7 @@ function facade() {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade; vTower = aTower; vGlass = aGlass; vWall = uv; vSpot = (modelMatrix * vec4(position, 1.0)).xyz; vOut = mat3(modelMatrix) * normal;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
-        uniform float uNight; uniform float uLit[${MAX}]; uniform float uRise[${MAX}];
+        uniform float uNight, uClock; uniform float uLit[${MAX}]; uniform float uRise[${MAX}];
         varying vec4 vFacade; varying vec2 vTower; varying vec3 vGlass; varying vec2 vWall; varying vec3 vSpot; varying vec3 vOut;
         float rnd(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
         // 1 inside [a, b], with edges a pixel wide however far away.
@@ -69,6 +69,8 @@ function facade() {
           vec3 seed = vec3(id, float(tower) * 17.0 + 7.0);
           // Offices light up by the half-floor more than by the pane.
           float block = rnd(vec3(floor(id.x / 3.0), id.y, seed.z + 3.0)) * 0.65 + rnd(seed) * 0.35;
+          // One office in fourteen: someone comes in, or goes home, every half minute or so.
+          if (rnd(seed + 11.0) < 0.07) block = rnd(vec3(id, floor(uClock / (24.0 + 30.0 * rnd(seed + 3.0)) + rnd(seed + 5.0))));
           float lit = step(block, uLit[tower] * 0.62 + 0.12) * step(0.02, uLit[tower]);
           lit = max(lit, step(vWall.y, uRise[tower]));
           vec3 warm = mix(vec3(1.0, 0.74, 0.44), vec3(0.92, 0.95, 1.0), step(0.72, rnd(seed + 9.0)));
@@ -91,7 +93,7 @@ function facade() {
           roomLight = warm * average * glassy * (0.25 + 1.15 * uNight);
           vec3 pane3 = vGlass * (0.8 + 0.25 * rnd(seed + 4.0));
           // The campus library's coloured glass: pale, green and blue panes, shuffled.
-          if (vTower.y > 1.5) { float pick = rnd(seed + 5.0); pane3 = pick < 0.24 ? vec3(0.85, 0.95, 0.9) : pick < 0.5 ? vec3(0.08, 0.72, 0.62) : pick < 0.72 ? vec3(0.03, 0.42, 0.85) : pick < 0.86 ? vec3(0.35, 0.85, 0.3) : pick < 0.93 ? vec3(1.0, 0.72, 0.03) : vec3(0.02, 0.16, 0.5); }
+          if (vTower.y > 1.5) { float pick = rnd(seed + 5.0); pane3 = pick < 0.52 ? vec3(0.70, 0.81, 0.81) : pick < 0.72 ? vec3(0.34, 0.60, 0.58) : pick < 0.86 ? vec3(0.17, 0.38, 0.56) : pick < 0.95 ? vec3(0.48, 0.66, 0.44) : pick < 0.975 ? vec3(0.86, 0.60, 0.18) : vec3(0.10, 0.20, 0.32); }
           diffuseColor.rgb = mix(diffuseColor.rgb * weather, pane3, glassy);
         }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, glassy);')
@@ -227,7 +229,7 @@ export function roboticsLab(sign: THREE.Texture) {
   [[1.6, -5], [7, -9], [8.2, -9]].forEach(([x, z]) => { const flue = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.6, 14), zinc); flue.position.set(x, 10.7, z); flue.castShadow = true; group.add(flue); });
   // Paving, two planters, and the name in the joint between the panels.
   slab(26, 0.14, 11, 0, 0.0, 4.6, castConcrete(0.3), 3);
-  const leaf = new THREE.MeshStandardMaterial({ color: '#3c9422', roughness: 0.95 }); const random = seeded(88);
+  const leaf = new THREE.MeshStandardMaterial({ color: '#4f6d3d', roughness: 0.95 }); const random = seeded(88);
   [-11, 11].forEach((x) => { slab(2.6, 0.62, 1.1, x, 0.35, 2.4, cast, 3); for (let i = 0; i < 26; i += 1) { const blade = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.7 + random() * 0.7, 4), leaf); blade.position.set(x + (random() - 0.5) * 2.2, 0.95, 2.4 + (random() - 0.5) * 0.7); blade.rotation.set((random() - 0.5) * 0.7, random() * 6, (random() - 0.5) * 0.7); group.add(blade); } });
   const board = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.22), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.5, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.18 })); board.position.set(-3.6, 6.5, 0.8); group.add(board);
   slab(10.16, 1.36, 0.1, -3.6, 6.5, 0.73, steel);
@@ -338,7 +340,7 @@ export function buildCity(still: boolean) {
     /** All of them, rippling out from the middle. */
     everything(state: boolean) { towers.forEach((_, i) => { on[i] = state; if (state) rise[i] = Math.max(0, rise[i]); }); },
     update(time: number, dt: number, lamps: number) {
-      uniforms.uNight.value = lamps;
+      uniforms.uNight.value = lamps; if (!still) uniforms.uClock.value = time % 7200;
       red.opacity = still ? 0.6 : (0.25 + 0.75 * Math.max(0, Math.sin(time * 2)) ** 3) * (0.3 + 0.7 * lamps);
       towers.forEach(({ height }, i) => {
         rise[i] = on[i] ? Math.min(height + 4, rise[i] + dt * height * 0.55) : Math.max(-1, rise[i] - dt * height * 1.1);

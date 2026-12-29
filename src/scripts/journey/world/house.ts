@@ -149,7 +149,7 @@ export function buildHouse(colour: string, glass: THREE.Material, porchLamp: THR
   block(0.1, 1.05, 0.1, std('#6d543c', 0.9), 4.6, 0.52, 10.6, true);
   const box = new THREE.Shape(); box.moveTo(-0.13, 0); box.lineTo(0.13, 0); box.lineTo(0.13, 0.15); box.absarc(0, 0.15, 0.13, 0, Math.PI, false); box.closePath();
   put(new THREE.ExtrudeGeometry(box, { depth: 0.5, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 12 }), dark, 4.6, 1.06, 10.35);
-  block(0.012, 0.16, 0.03, std('#f5190e', 0.5), 4.75, 1.28, 10.45); block(0.012, 0.06, 0.1, std('#f5190e', 0.5), 4.75, 1.34, 10.5);
+  block(0.012, 0.16, 0.03, std('#b3392b', 0.5), 4.75, 1.28, 10.45); block(0.012, 0.06, 0.1, std('#b3392b', 0.5), 4.75, 1.34, 10.5);
   // House meter and hose bib on the drive side, for the eye that looks.
   block(0.26, 0.4, 0.14, std('#9ea3a6', 0.45, 0.4), 4.58, 1.45, 3.2);
   const shrubs = [[-4.0, 4.7], [-3.2, 4.85], [-2.3, 4.7], [-5.0, 3.0], [-5.05, 1.2], [4.95, -0.4], [4.2, 5.0]].map(([x, z]) => new THREE.Vector3(x, 0, z));

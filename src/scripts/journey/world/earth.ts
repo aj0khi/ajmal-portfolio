@@ -6,7 +6,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { flight, follow, stops, type StopId } from '../../../data/journey';
 import { cloudPuffs, fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
 import { peaceBridge } from './calgary';
-import { growFlowers, growGrass, plantShrubs, plantTrees, setWind, type Bloom, type Planting, type Tuft } from './foliage';
+import { growFlowers, growGrass, plantShrubs, plantTrees, type Bloom, type Planting, type Tuft } from './foliage';
+import { createLife } from './life';
+import { setWind } from './wind';
 import { groundMaterial, roadMaterial, shoulderMaterial, wornPaint } from './ground';
 import { biomes, biomeWeights, createLand, earthRoad, river, ROAD_WIDTH, type Ridge } from './route';
 import { castConcrete, metricBox, noiseGlsl, noiseMap, picture } from './surfaces';
@@ -19,7 +21,7 @@ import { buildSites, placed } from './sites';
 import { createSky } from './sky';
 
 const BOARD = { centre: new THREE.Vector3(0, 0, -340), width: 720, depth: 920 };
-const FIELD = '#8f8a34';
+const FIELD = '#7c7545';
 
 // `still` is prefers-reduced-motion: the river, banners and torch hold still.
 export function createEarth(still: boolean) {
@@ -129,7 +131,7 @@ export function createEarth(still: boolean) {
   const dashLength = 3 / road.length; const dashGap = 9 / road.length;
   const dashes: [number, number][] = [];
   for (let t = 0; t < 1; t += dashLength + dashGap) dashes.push([t, Math.min(1, t + dashLength)]);
-  const paint = new THREE.Mesh(ribbon(0.15, 0.06, dashes, 2), wornPaint('#ffc21a'));
+  const paint = new THREE.Mesh(ribbon(0.15, 0.06, dashes, 2), wornPaint('#d2a43a'));
   const edgePaint = wornPaint('#f4f1ea');
   // Solid edge lines, and gravel shoulders where the road runs on land (not over the bridge).
   const edgeLines = [-1, 1].map((side) => new THREE.Mesh(ribbon(0.12, 0.055, [[0, 1]], 900, side * (ROAD_WIDTH / 2 - 0.25)), edgePaint));
@@ -146,7 +148,7 @@ export function createEarth(still: boolean) {
   // The Bow: glacier-green water in its channel, sliding east, under a concrete road bridge,
   // with the Peace Bridge just downstream.
   const flow = picture('surfaces/water-n', false);
-  const water = new THREE.MeshStandardMaterial({ color: '#04646f', roughness: 0.07, metalness: 0, envMapIntensity: 1.15, normalMap: flow, normalScale: new THREE.Vector2(0.42, 0.42) });
+  const water = new THREE.MeshStandardMaterial({ color: '#1c5459', roughness: 0.07, metalness: 0, envMapIntensity: 1.15, normalMap: flow, normalScale: new THREE.Vector2(0.42, 0.42) });
   // Two drifting layers of the same ripples, so the pattern never settles into tiles.
   const drift = { value: 0 };
   water.onBeforeCompile = (shader) => {
@@ -157,7 +159,7 @@ export function createEarth(still: boolean) {
         // Pale and silty over the shallows, deep green in the channel, with foam worrying the banks
         // and riffles where the bed comes up.
         float shoal = smoothstep(0.42, 0.98, abs(vShore) + (fbm3(vPool * 0.16) - 0.5) * 0.35);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.42, 0.40), shoal * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.30, 0.28), shoal * 0.8);
         vec2 run = vPool * vec2(0.55, 1.5) - vec2(uDrift * 7.0, 0.0);
         float lace = fbm2(run + fbm3(run * 0.6) * 1.6);
         foam = smoothstep(0.57, 0.7, lace + smoothstep(0.7, 1.0, abs(vShore)) * 0.13 + smoothstep(0.55, 0.75, fbm3(vPool * 0.05 + 3.0)) * 0.09) * 0.75;
@@ -247,7 +249,8 @@ export function createEarth(still: boolean) {
   // Street lamps on the street and through campus, sodium-orange before dawn.
   const lampHead = new THREE.MeshStandardMaterial({ color: '#2b2b2b', emissive: '#ffb257', emissiveIntensity: 1 });
   const glowMaterial = new THREE.SpriteMaterial({ map: softDot(), color: '#ffb257', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-  const streetLamps = [...[26, 58, 74, 92, 114, 136], ...Array.from({ length: 6 }, (_, i) => 162 + i * 18), ...Array.from({ length: 8 }, (_, i) => 290 + i * 26)];
+  const streetLamps = [...[26, 58, 74, 92, 114, 136], ...[162, 180, 240, 258], // none in front of the three road signs
+     ...Array.from({ length: 8 }, (_, i) => 290 + i * 26)];
   // Lamps alternate sides; none stands where the road is a bridge over the Bow.
   const lamps = streetLamps.map((metres, i) => ({ metres, side: i % 2 ? 1 : -1 })).filter(({ metres }) => metres < span[0] - 2 || metres > span[1] + 2);
   // Davit poles: a tapered galvanised mast with an arm reaching over the road to a flat head.
@@ -327,13 +330,13 @@ export function createEarth(still: boolean) {
     const eye = here.position.clone().addScaledVector(here.forward, -Math.cos(framing.yaw) * away).addScaledVector(here.right, Math.sin(framing.yaw) * away);
     return [here.position.clone(), here.position.clone().addScaledVector(here.forward, Math.min(30, framing.ahead)).addScaledVector(here.right, Math.max(-12, Math.min(12, framing.toward)))].map((to) => new THREE.Line3(eye, to));
   }));
-  const nearest = new THREE.Vector3(); const blocks = (x: number, z: number) => sights.some((sight) => { at.set(x, 0, z); sight.closestPointToPoint(at, true, nearest); return nearest.distanceTo(at) < 6.5 - 2.5 * sight.closestPointToPointParameter(at, true); });
+  const nearest = new THREE.Vector3(); const blocks = (x: number, z: number) => sights.some((sight) => { at.set(x, 0, z); sight.closestPointToPoint(at, true, nearest); return nearest.distanceTo(at) < 13 - 9 * Math.min(1, sight.closestPointToPointParameter(at, true) * 1.6); });
   // Nothing stands where the camera rides: behind the rover, or along the way to the launch framing.
   const last = stops.find((stop) => stop.id === 'launch')!; const lens: THREE.Vector3[] = [];
   const between = (t: number) => ({ yaw: follow.yaw + (last.framing.yaw - follow.yaw) * t, pitch: follow.pitch + (last.framing.pitch - follow.pitch) * t, distance: follow.distance + (last.framing.distance - follow.distance) * t });
   [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map(between).forEach((view) => { for (let m = 500; m <= road.length + last.at + 2; m += 3) { const here = road.frameAt(road.u(m)); const away = Math.cos(view.pitch) * view.distance; lens.push(here.position.clone().addScaledVector(here.forward, -Math.cos(view.yaw) * away).addScaledVector(here.right, Math.sin(view.yaw) * away)); } });
   // Street trees: fresh green, with a gold or a scarlet one now and then.
-  const crown = (light: number, pick: number) => (pick < 0.1 ? new THREE.Color(1.9, 1.02, 0.1) : pick < 0.17 ? new THREE.Color(1.75, 0.3, 0.12) : new THREE.Color(0.62, 1.0, 0.34)).multiplyScalar(light);
+  const crown = (light: number, pick: number) => (pick < 0.1 ? new THREE.Color(1.4, 0.98, 0.3) : pick < 0.14 ? new THREE.Color(1.25, 0.52, 0.24) : new THREE.Color(0.7, 0.86, 0.42)).multiplyScalar(light);
   for (let attempt = 0; attempt < 60000; attempt += 1) {
     const x = BOARD.centre.x + (random() - 0.5) * BOARD.width * 0.92;
     const z = BOARD.centre.z + (random() - 0.5) * BOARD.depth * 0.92;
@@ -363,11 +366,11 @@ export function createEarth(still: boolean) {
     if (blocks(x, z)) continue;
     list.push({
       x, y, z, metres, near: distance < 28, turn: random() * 6.3, size: round ? s * 0.85 : s * 0.9, tall: 0.9 + random() * 0.3,
-      tone: round ? crown(light, random()) : new THREE.Color(0.4 * light, 0.78 * light, 0.5 * light)
+      tone: round ? crown(light, random()) : new THREE.Color(0.37 * light, 0.48 * light, 0.4 * light)
     });
   }
   // The forest at the foot of the ten peaks, set out by lake.ts.
-  sites.lakeTrees.forEach(({ at: where, size, near }, i) => { const light = 0.72 + random() * 0.34; spruce.push({ x: where.x, y: land.heightAt(where.x, where.z), z: where.z, metres: road.nearest(where.x, where.z).metres, near, turn: i * 2.4, size, tall: 1 + random() * 0.35, tone: new THREE.Color(0.34 * light, 0.66 * light, 0.46 * light) }); });
+  sites.lakeTrees.forEach(({ at: where, size, near }, i) => { const light = 0.72 + random() * 0.34; spruce.push({ x: where.x, y: land.heightAt(where.x, where.z), z: where.z, metres: road.nearest(where.x, where.z).metres, near, turn: i * 2.4, size, tall: 1 + random() * 0.35, tone: new THREE.Color(0.33 * light, 0.45 * light, 0.39 * light) }); });
   rocks.count = rockCount;
   // Hoodoos on the open ground of the badlands, in loose families.
   const pillars: { x: number; y: number; z: number; tall: number; turn: number }[] = [];
@@ -412,14 +415,14 @@ export function createEarth(still: boolean) {
   const meadow = growGrass(scene, tufts);
   // Wildflowers in drifts: one colour leads each drift, the way they seed themselves.
   {
-    const kinds = ['#ffffff', '#ffd000', '#8a35ff', '#ff1f6b', '#1f6dff', '#ff6a00', '#ff1a12'].map((c) => new THREE.Color(c)); const blooms: Bloom[] = [];
-    for (let attempt = 0; attempt < 26000 && blooms.length < 5000; attempt += 1) {
+    const kinds = ['#f1efe6', '#efe9d6', '#e2c24e', '#8c7bbd', '#c67d8d', '#7290c4', '#c9794c'].map((c) => new THREE.Color(c)); const blooms: Bloom[] = [];
+    for (let attempt = 0; attempt < 26000 && blooms.length < 6500; attempt += 1) {
       const m = random() * 520; const side = random() < 0.5 ? -1 : 1; const p = road.beside(m, side * (4.2 + random() ** 1.4 * 17));
       const drift = fbm(p.x * 0.075 + 13, p.z * 0.075 + 5, 3); if (drift < 0.49 && random() < 0.94) continue;
       const near = road.nearest(p.x, p.z);
       if (near.distance < 3.8 || biomeWeights(near.metres)[3] > 0.25 || river.distance(p.x, p.z) < river.width / 2 + 5 || built(p.x, p.z)) continue;
       const lead = Math.floor(fbm(p.x * 0.03 + 90, p.z * 0.03 + 4, 2) * 14) % kinds.length; const kind = kinds[random() < 0.72 ? lead : Math.floor(random() * kinds.length)];
-      blooms.push({ x: p.x, y: land.heightAt(p.x, p.z), z: p.z, metres: near.metres, size: 1.1 + random() * 0.95, tone: kind.clone().multiplyScalar(0.75 + random() * 0.35) });
+      blooms.push({ x: p.x, y: land.heightAt(p.x, p.z), z: p.z, metres: near.metres, size: 0.8 + random() * 0.75, tone: kind.clone().multiplyScalar(0.75 + random() * 0.35) });
     }
     growFlowers(meadow, blooms);
   }
@@ -453,7 +456,7 @@ export function createEarth(still: boolean) {
       // snow that holds in the hollows and slides off the ribs.
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <map_fragment>', `
-          float gully = fbm3(vec2((vCrag.x + vCrag.z) * 0.085, vCrag.y * 0.022) + 3.0); float beds = vnoise(vec2(vCrag.y * 0.2 + fbm3(vCrag.xz * 0.02) * 7.0, vCrag.z * 0.012)); float grain = fbm3(vCrag.xz * 0.19 + vCrag.y * 0.11);
+          float gully = fbm3(vec2((vCrag.x + vCrag.z) * 0.085, vCrag.y * 0.022) + 3.0); float beds = vnoise(vec2(vCrag.y * 0.1 + fbm3(vCrag.xz * 0.02) * 5.0, vCrag.z * 0.012)); float grain = fbm2(vCrag.xz * 0.1 + vCrag.y * 0.06);
           float crag = gully * 0.6 + beds * 0.16 + grain * 0.34;
           float snowy = smoothstep(0.45, 0.8, diffuseColor.b * vColor.b);
           vec3 undoTint = 1.0 / max(vColor.rgb, vec3(0.05));
@@ -461,9 +464,10 @@ export function createEarth(still: boolean) {
           vec3 face = mix(vec3(0.085, 0.095, 0.12), vec3(0.2, 0.2, 0.215), grain) * (0.75 + beds * 0.5);
           diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + crag * 0.6), undoTint * mix(face, vec3(0.86, 0.9, 0.97), holds), smoothstep(70.0, 125.0, vCrag.y + gully * 40.0));`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-          { vec3 sx = dFdx(-vViewPosition); vec3 sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal); vec3 r2 = cross(normal, sx); float det = dot(sx, r1); float lift = crag * 34.0;
-            vec3 lean = sign(det) * (dFdx(lift) * r1 + dFdy(lift) * r2); normal = normalize(abs(det) * normal - lean); }`)
-        .replace('#include <common>', `#include <common>\nuniform vec3 uHaze; varying vec3 vCrag;\n${noiseGlsl}`).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uHaze, 0.3 + 0.28 * (1.0 - smoothstep(0.0, 190.0, vCrag.y)));\n#include <opaque_fragment>');
+          // The slope of those crags, measured across three metres of mountain: from pixel to pixel it would alias.
+          { float here = cragAt(vCrag); vec3 slope = vec3(cragAt(vCrag + vec3(3.0, 0.0, 0.0)), cragAt(vCrag + vec3(0.0, 3.0, 0.0)), cragAt(vCrag + vec3(0.0, 0.0, 3.0))) - here;
+            vec3 out_ = (vec4(normal, 0.0) * viewMatrix).xyz; slope -= out_ * dot(slope, out_); normal = normalize((viewMatrix * vec4(normalize(out_ - slope * 4.2), 0.0)).xyz); }`)
+        .replace('#include <common>', `#include <common>\nuniform vec3 uHaze; varying vec3 vCrag;\n${noiseGlsl}\nfloat cragAt(vec3 p) { return fbm3(vec2((p.x + p.z) * 0.085, p.y * 0.022) + 3.0) * 0.64 + fbm2(p.xz * 0.1 + p.y * 0.06) * 0.36; }`).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uHaze, 0.3 + 0.28 * (1.0 - smoothstep(0.0, 190.0, vCrag.y)));\n#include <opaque_fragment>');
     };
     scene.add(new THREE.Mesh(range, rangeMaterial));
   }
@@ -484,7 +488,7 @@ export function createEarth(still: boolean) {
   const glowLight = createGlowLight(scene);
   const distant = placed.map((group) => ({ group, radius: new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere()).radius + 12 }));
   const cloudSea = createCloudSea(scene, pad);
-  const air = createAir(scene, land.heightAt, still); let seconds = 0;
+  const life = createLife(scene, sites.roofs, pad, land.heightAt); const air = createAir(scene, land.heightAt, still); let seconds = 0;
   // Each stop's live parts run while the rover is near, and once more as it leaves so they can
   // settle (the driveway regrimes, motors spin down).
   const wasActive = new Map<StopId, number>();
@@ -518,14 +522,14 @@ export function createEarth(still: boolean) {
       glowMaterial.opacity = lamps * 0.55;
       poolMaterial.opacity = lamps * 0.05;
       porch.intensity = lamps * 9;
-      sites.update(lamps); sites.look(eye);
+      sites.light.sun.copy(sky.sunlight); sites.light.at.copy(sky.sunAt); sites.update(lamps); sites.look(eye);
       // From the ground the painted sky has its own clouds; these are for flying through.
       clouds.visible = altitude > 0.015;
       cloudMaterials.forEach((cloud) => { cloud.color.copy(sky.cloudTint); cloud.opacity = 0.92 * smoothstep(0.015, 0.12, altitude); });
       cloudSea(eye, altitude, sky.sunAt, sky.sunlight, sky.horizon, time_);
-      haze.copy(sky.horizon);
+      haze.copy(sky.west);
       launch.light(rocketLit);
-      air(time_, time, sky.horizon, lamps);
+      air(time_, time, sky.horizon, lamps); life({ hour: time, lamps, stars: sky.stars(), horizon: sky.horizon, sunlight: sky.sunlight, sunAt: sky.sunAt, eye }, altitude);
       tarmac.wet.value = Math.max(0, 1 - time * 1.1);
       lightLamps(focus, lamps, rocketLit);
       glowLight(focus);

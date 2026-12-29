@@ -4,6 +4,7 @@
 // at +z, the peaks at -z.
 import * as THREE from 'three';
 import { closeup, type Shot } from '../closeup';
+import { accent } from '../look';
 import { game, launchers, type Game } from '../game';
 import { log } from '../log';
 import { hitbox, hotspots } from '../play';
@@ -68,9 +69,7 @@ function massif() {
         diffuseColor.rgb = mix(stone, vec3(0.80, 0.87, 1.0), clamp(snow, 0.0, 1.0));`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         { vec3 sx = dFdx(-vViewPosition); vec3 sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal); vec3 r2 = cross(normal, sx); float det = dot(sx, r1); float lift = (grain * 2.6 + layer * 0.7 + gully * 3.4) * (1.0 - 0.75 * clamp(snow, 0.0, 1.0));
-          normal = normalize(abs(det) * normal - sign(det) * (dFdx(lift) * r1 + dFdy(lift) * r2) * 0.28); }`)
-      // They are far enough for haze, but not for the road's: enough of it to sit behind the forest.
-      .replace('#include <fog_fragment>', '#ifdef USE_FOG\n float veil = smoothstep(fogNear, fogFar, vFogDepth) * mix(0.5, 0.2, smoothstep(0.0, 46.0, vAt.y)); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, veil);\n#endif');
+          normal = normalize(abs(det) * normal - sign(det) * (dFdx(lift) * r1 + dFdy(lift) * r2) * 0.28); }`);
   };
   const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true;
   return mesh;
@@ -91,7 +90,7 @@ function crestLine() {
   const map = new THREE.DataTexture(data, N, 1); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; return map;
 }
 
-const RIPPLES = 14;
+const RIPPLES = 18;
 function water(turn: { value: number }) {
   const RINGS = 14; const AROUND = 96; const position: number[] = [0, 0, 0]; const edge: number[] = [0]; const index: number[] = [];
   for (let r = 1; r <= RINGS; r += 1) for (let s = 0; s < AROUND; s += 1) { const a = (s / AROUND) * Math.PI * 2; const k = (r / RINGS) ** 0.8 * shore(a); position.push(Math.cos(a) * LONG * k, 0, Math.sin(a) * DEEP * k); edge.push((r / RINGS) ** 0.8); }
@@ -131,12 +130,12 @@ function water(turn: { value: number }) {
           outgoingLight = mix(outgoingLight, rock * bright, seen * (0.08 + 0.58 * sheer)); }
         #include <opaque_fragment>`);
   };
-  const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.position.y = 0.05;
+  accent(material); const mesh = new THREE.Mesh(geometry, material); mesh.receiveShadow = true; mesh.position.y = 0.05;
   let next = 0;
   return { mesh, tick(dt: number, now: number) { time.value = now % 5000; rings.value.forEach((ring) => { ring.z += dt; }); }, ripple(x: number, z: number, strength = 1) { rings.value[next].set(x, z, 0, strength); next = (next + 1) % RIPPLES; } };
 }
 
-const CEDAR = '#8a5a34'; const BARK = '#5a4030'; const RED = '#e5150d';
+const CEDAR = '#8a5a34'; const BARK = '#5a4030'; const RED = '#c4281c';
 function canoe() {
   const RIBS = 28; const ROUND = 12; const HALF = 2.35; const outer: number[] = []; const index: number[] = [];
   const hull = (inset: number) => { const p: number[] = []; for (let i = 0; i <= RIBS; i += 1) { const t = (i / RIBS) * 2 - 1; const beam = 0.44 * (1 - Math.abs(t) ** 2.4) ** 0.72 + 0.012 - inset; const rim = 0.36 + 0.24 * Math.abs(t) ** 3.4; const keel = 0.02 + 0.16 * Math.abs(t) ** 5 + inset; for (let j = 0; j <= ROUND; j += 1) { const a = (j / ROUND) * Math.PI; p.push(-Math.cos(a) * Math.max(0.004, beam), rim - (rim - keel) * Math.sin(a) ** 0.7, t * (HALF - inset * 1.5)); } } return p; };
@@ -145,8 +144,8 @@ function canoe() {
   const kit = new Kit(); kit.add(skin(outer, true), RED); kit.add(skin(hull(0.03), false), '#d9a86a');
   [-1, 1].forEach((s) => { const rim = new THREE.CatmullRomCurve3(Array.from({ length: 25 }, (_, i) => { const t = (i / 24) * 2 - 1; return new THREE.Vector3(s * (0.44 * (1 - Math.abs(t) ** 2.4) ** 0.72 + 0.012), 0.365 + 0.24 * Math.abs(t) ** 3.4, t * HALF); })); kit.add(new THREE.TubeGeometry(rim, 48, 0.022, 6), CEDAR); });
   [-1.25, 0, 1.2].forEach((z) => { const w = 0.86 * (1 - Math.abs(z / HALF) ** 2.4) ** 0.72; kit.box(w, 0.03, z ? 0.22 : 0.07, CEDAR, 0, 0.34, z); });
-  kit.box(0.05, 0.035, 1.35, '#caa06a', 0.16, 0.4, 0.1, 0.08, 0.02); kit.box(0.17, 0.02, 0.46, '#ffc800', 0.23, 0.42, -0.72, 0.08);
-  const boat = new THREE.Group(); boat.add(kit.mesh(0.42)); return boat;
+  kit.box(0.05, 0.035, 1.35, '#caa06a', 0.16, 0.4, 0.1, 0.08, 0.02); kit.box(0.17, 0.02, 0.46, '#d6a437', 0.23, 0.42, -0.72, 0.08);
+  const boat = new THREE.Group(); { const hull = kit.mesh(0.42); hull.material = accent((hull.material as THREE.MeshStandardMaterial).clone()); boat.add(hull); } return boat;
 }
 
 /** Chairs, tent, fire ring, dock, books and signs: everything on the near shore that holds still. */
@@ -161,7 +160,7 @@ function camp() {
   });
   kit.base.identity();
   // The crate of books between them, a mug, a lantern.
-  kit.box(0.5, 0.34, 0.4, '#b98448', -3.95, 0.19, 18.35, 0.1); let y = 0.375; ['#1f3f9c', '#e5150d', '#ffc800', '#0fa04a', '#7a35d6', '#f4efe2'].forEach((tone) => { const high = 0.035 + random() * 0.03; const turn = 0.1 + (random() - 0.5) * 0.5; kit.box(0.24, high, 0.17, tone, -4.0, y + high / 2, 18.35, turn); kit.box(0.225, high * 0.7, 0.172, '#f4efe2', -3.993, y + high / 2, 18.35, turn); y += high + 0.002; });
+  kit.box(0.5, 0.34, 0.4, '#b98448', -3.95, 0.19, 18.35, 0.1); let y = 0.375; ['#1f3f9c', '#e5150d', '#d6a437', '#46795a', '#7a35d6', '#f4efe2'].forEach((tone) => { const high = 0.035 + random() * 0.03; const turn = 0.1 + (random() - 0.5) * 0.5; kit.box(0.24, high, 0.17, tone, -4.0, y + high / 2, 18.35, turn); kit.box(0.225, high * 0.7, 0.172, '#f4efe2', -3.993, y + high / 2, 18.35, turn); y += high + 0.002; });
   kit.rod(0.04, 0.1, '#1668ea', -3.78, 0.42, 18.42, 12); kit.rod(0.075, 0.03, '#26282c', -5.75, 0.02, 18.3, 12); kit.rod(0.06, 0.17, '#ffd977', -5.75, 0.13, 18.3, 12); kit.rod(0.075, 0.04, '#26282c', -5.75, 0.24, 18.3, 12);
   // A ring of stones, and logs to sit on.
   for (let i = 0; i < 12; i += 1) { const a = (i / 12) * 6.283; kit.add(new THREE.DodecahedronGeometry(0.15 + random() * 0.06, 0), ['#6d7078', '#8a8d94', '#585b63'][i % 3], -8.4 + Math.cos(a) * 0.62, 0.08, 18.6 + Math.sin(a) * 0.62, random() * 6); }
@@ -170,7 +169,7 @@ function camp() {
   // A dock of planks on posts, with the canoe's rope.
   for (let i = 0; i < 21; i += 1) kit.box(1.5, 0.05, 0.29, i % 3 ? '#a57a50' : '#96693f', 4.2, 0.42, 16.6 - i * 0.32, (random() - 0.5) * 0.02); [-0.68, 0.68].forEach((o) => { [16.2, 13.4, 10.3].forEach((z) => kit.rod(0.085, 1.25, BARK, 4.2 + o, 0.35, z, 8)); kit.box(0.09, 0.12, 6.7, '#7b5636', 4.2 + o * 0.85, 0.34, 13.4); });
   // A pack leaning on the log, boots beside it.
-  kit.add(new THREE.CapsuleGeometry(0.2, 0.36, 4, 10), '#ff6a00', -9.9, 0.42, 20.6, 0, -0.25); kit.box(0.3, 0.2, 0.12, '#1c2230', -9.9, 0.36, 20.8, 0, -0.25); kit.rod(0.09, 0.42, '#1668ea', -9.9, 0.84, 20.52, 10, 0, Math.PI / 2);
+  kit.add(new THREE.CapsuleGeometry(0.2, 0.36, 4, 10), '#c56a34', -9.9, 0.42, 20.6, 0, -0.25); kit.box(0.3, 0.2, 0.12, '#1c2230', -9.9, 0.36, 20.8, 0, -0.25); kit.rod(0.09, 0.42, '#1668ea', -9.9, 0.84, 20.52, 10, 0, Math.PI / 2);
   [-0.12, 0.12].forEach((o) => { kit.box(0.11, 0.1, 0.28, '#7a4a24', -9.1 + o, 0.06, 21.3, 0.2); kit.box(0.1, 0.16, 0.12, '#8c5a30', -9.1 + o, 0.16, 21.23, 0.2); });
   // The far stones: a broken shoreline.
   for (let i = 0; i < 150; i += 1) { const a = (i / 150) * 6.283 + random() * 0.03; const k = shore(a) + 0.005 + random() * 0.05; const x = Math.cos(a) * LONG * k; const z = Math.sin(a) * DEEP * k; if (z > 9 && Math.abs(x - 4.2) < 1.5) continue; const s = 0.12 + random() ** 2.4 * (z < 0 ? 0.95 : 0.45); kit.add(boulders[i % 6].clone().scale(s * 1.3, s * 0.8, s * 1.1), ['#7d828c', '#9aa0a8', '#686c76', '#8b8378'][i % 4], x, s * 0.25, z, random() * 6); }
@@ -195,7 +194,7 @@ function trailSign() {
 
 function tent() {
   const group = new THREE.Group(); const W = 1.35; const H = 1.55; const L = 1.7;
-  const cloth = new THREE.MeshStandardMaterial({ color: '#ff8a12', roughness: 0.7, side: THREE.DoubleSide, emissive: '#ff9a3a', emissiveIntensity: 0 });
+  const cloth = new THREE.MeshStandardMaterial({ color: '#cf8138', roughness: 0.7, side: THREE.DoubleSide, emissive: '#ff9a3a', emissiveIntensity: 0 });
   const face = (points: number[][]) => { const g = new THREE.BufferGeometry(); const v = points.slice(2).flatMap((_, i) => [points[0], points[i + 1], points[i + 2]]).flat(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.computeVertexNormals(); const mesh = new THREE.Mesh(g, cloth); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); };
   [-1, 1].forEach((s) => { const rows = 7; for (let i = 0; i < rows; i += 1) { const at = (t: number): [number, number] => [s * W * (1 - t) ** 0.8, H * t]; const [x0, y0] = at(i / rows); const [x1, y1] = at((i + 1) / rows); face([[x0, y0, -L], [x1, y1, -L], [x1, y1, L], [x0, y0, L]]); } });
   face([[-W, 0, -L], [W, 0, -L], [0, H, -L]]); face([[-W, 0, L], [-0.5, 0, L + 0.5], [0, H, L]]); face([[W, 0, L], [0.5, 0, L + 0.5], [0, H, L]]);
@@ -265,15 +264,29 @@ export function tenPeaks(group: THREE.Group, still: boolean): { interaction: Int
   const pebbles = hitbox(1.6, 0.9, 1.4, 0.6, 0.3, 16.6); group.add(pebbles); hotspots.push({ target: pebbles, stop: 'lake', label: () => 'Skip a stone', lift: 0.7, ready: () => !closeup.current, act: () => game.open(def) });
   const drawGauge = () => {
     c.clearRect(0, 0, 512, 300); c.fillStyle = 'rgba(8,16,34,0.78)'; c.beginPath(); c.roundRect(4, 4, 504, 292, 22); c.fill(); c.textAlign = 'center'; c.textBaseline = 'middle';
-    const ox = 90; const oy = 214; const R = 176; c.lineWidth = 15; [[4, 11, '#ff5a3c'], [11, 16, '#ffc800'], [16, 24, '#27d17f'], [24, 31, '#ffc800'], [31, 46, '#ff5a3c']].forEach(([a, b, tone]) => { c.strokeStyle = tone as string; c.beginPath(); c.arc(ox, oy, R, -(b as number) * 0.02865, -(a as number) * 0.02865); c.stroke(); });
+    const ox = 90; const oy = 214; const R = 176; c.lineWidth = 15; [[4, 11, '#ff5a3c'], [11, 16, '#d6a437'], [16, 24, '#27d17f'], [24, 31, '#d6a437'], [31, 46, '#ff5a3c']].forEach(([a, b, tone]) => { c.strokeStyle = tone as string; c.beginPath(); c.arc(ox, oy, R, -(b as number) * 0.02865, -(a as number) * 0.02865); c.stroke(); });
     c.strokeStyle = '#fff'; c.lineWidth = 6; c.beginPath(); c.moveTo(ox, oy); c.lineTo(ox + Math.cos(angle * 0.02865) * (R + 14), oy - Math.sin(angle * 0.02865) * (R + 14)); c.stroke(); c.fillStyle = '#fff'; c.beginPath(); c.arc(ox, oy, 10, 0, 7); c.fill();
     c.font = `800 58px ${display()}`; c.fillText(`${Math.round(angle)}°`, 398, 92); c.font = `700 27px ${display()}`; c.fillStyle = '#a9c4ea'; c.fillText('ANGLE', 398, 46); c.fillText('POWER', 398, 142);
-    c.fillStyle = 'rgba(255,255,255,0.14)'; c.fillRect(312, 164, 172, 22); c.fillStyle = power > 0.86 ? '#27d17f' : '#ffc800'; c.fillRect(312, 164, 172 * power, 22); c.fillStyle = '#fff'; c.font = `700 27px ${display()}`; c.fillText(stage === 'aim' ? 'CLICK NEAR 20°' : stage === 'power' ? 'CLICK TO THROW' : note || 'TAP ON THE SPLASH', 256, 262); map.needsUpdate = true;
+    c.fillStyle = 'rgba(255,255,255,0.14)'; c.fillRect(312, 164, 172, 22); c.fillStyle = power > 0.86 ? '#27d17f' : '#d6a437'; c.fillRect(312, 164, 172 * power, 22); c.fillStyle = '#fff'; c.font = `700 27px ${display()}`; c.fillText(stage === 'aim' ? 'CLICK NEAR 20°' : stage === 'power' ? 'CLICK TO THROW' : note || 'TAP ON THE SPLASH', 256, 262); map.needsUpdate = true;
   };
+
+  // Three mallards who live here: round the lake in their own time, a wake behind each.
+  const ducks = [0, 1, 2].map((k) => {
+    const kit = new Kit(); const drake = k !== 1; const back = drake ? '#8f8d86' : '#7a6348';
+    kit.add(new THREE.SphereGeometry(0.2, 14, 10).scale(0.82, 0.62, 1.55), back, 0, 0.07, 0); kit.add(new THREE.SphereGeometry(0.15, 12, 8).scale(0.95, 0.8, 1), drake ? '#5b3a2a' : '#6d5740', 0, 0.09, 0.2); kit.add(new THREE.ConeGeometry(0.08, 0.2, 8).rotateX(-Math.PI / 2 - 0.35), drake ? '#e6e2d8' : '#8a7354', 0, 0.12, -0.36);
+    kit.rod(0.05, 0.2, drake ? '#1f4a38' : '#7a6348', 0, 0.22, 0.27, 10, 0.25); kit.add(new THREE.SphereGeometry(0.082, 12, 10).scale(0.9, 0.95, 1.15), drake ? '#1f4a38' : '#7a6348', 0, 0.34, 0.31); kit.box(0.055, 0.022, 0.12, '#c79a3a', 0, 0.325, 0.43); if (drake) kit.rod(0.054, 0.02, '#e9e5da', 0, 0.255, 0.28, 10, 0.25);
+    const duck = kit.mesh(0.8); group.add(duck); return { duck, lap: 0.021 + k * 0.002, from: 2.2 + k * 0.13, wide: 0.52 + k * 0.035, wake: 0 };
+  });
+  const swim = (time: number, dt: number) => ducks.forEach((d, k) => {
+    const along = (t: number) => { const a = d.from + t * d.lap + Math.sin(t * 0.05 + k) * 0.12; const k2 = d.wide + Math.sin(t * 0.031 + k * 2) * 0.09; return [Math.cos(a) * LONG * k2 + 3, Math.sin(a) * DEEP * k2 + 3.4]; };
+    const [x, z] = along(time); const [ax, az] = along(time + 0.4); d.duck.position.set(x, 0.05 + Math.sin(time * 1.7 + k * 2) * 0.008, z); d.duck.rotation.set(Math.sin(time * 1.3 + k) * 0.02, Math.atan2(ax - x, az - z), Math.sin(time * 1.9 + k) * 0.03);
+    d.wake -= dt; if (d.wake < 0 && dt > 0) { d.wake = 0.9; pool.ripple(x, z, 0.22); }
+  });
+  swim(40, 0);
 
   const board = () => { out = 1; closeup.enter(afloat); sound.play('splash'); };
   const interaction: Interaction = { control: (key) => { if (closeup.current) return; if (key === 'stars') sit(); if (key === 'canoe') board(); }, update: (time, dt, active) => {
-    pool.tick(dt, still ? 40 : time); burning += ((lit ? 1 : 0) - burning) * (1 - Math.exp(-dt * 2.4)); const flicker = still ? 1 : 1 + Math.sin(time * 13) * 0.07 + Math.sin(time * 23.7) * 0.05;
+    pool.tick(dt, still ? 40 : time); if (!still) swim(time, dt); burning += ((lit ? 1 : 0) - burning) * (1 - Math.exp(-dt * 2.4)); const flicker = still ? 1 : 1 + Math.sin(time * 13) * 0.07 + Math.sin(time * 23.7) * 0.05;
     flames.visible = halo.visible = burning > 0.01; flameMaterial.uniforms.uTime.value = still ? 2 : time % 1000; flameMaterial.uniforms.uLit.value = burning; halo.material.opacity = burning * 0.4 * flicker; warmth.intensity = burning * 13 * flicker;
     crackle -= dt; if (lit && !still && crackle < 0) { crackle = 0.12 + Math.random() * 0.3; sparks.throw(-8.4, 0.8, 18.6, 2, 0.8, '#ffb060', 1.4, 1.2); } sparks.update(dt); drops.update(dt);
     // The canoe rocks at the dock, or drifts out to the middle with the visitor in it.

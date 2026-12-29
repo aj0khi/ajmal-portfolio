@@ -35,11 +35,14 @@ for (const kind of ['spruce', 'broad']) {
   // Shrink to size, then bleed the leaf colour outward under the transparent parts, so the
   // edges don't pick up black as the picture is scaled down.
   const { data: px, info } = await sharp(Buffer.from(data.split(',')[1], 'base64')).resize(512, 1024).raw().toBuffer({ resolveWithObject: true });
+  // Half-covered pixels come back from the canvas far too pale, which drew a light outline round every
+  // distant tree: they take a solid neighbour's colour too.
+  for (let i = 0; i < px.length; i += 4) if (px[i + 3] < 247) px[i] = px[i + 1] = px[i + 2] = 0;
   for (let pass = 0; pass < 24; pass += 1) {
     const from = Buffer.from(px);
     for (let y = 0; y < info.height; y += 1) for (let x = 0; x < info.width; x += 1) {
       const i = (y * info.width + x) * 4;
-      if (from[i + 3] > 8 || from[i] + from[i + 1] + from[i + 2] > 0) continue;
+      if (from[i] + from[i + 1] + from[i + 2] > 0) continue;
       const sum = [0, 0, 0]; let n = 0;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
         const u = x + dx; const v = y + dy; if (u < 0 || v < 0 || u >= info.width || v >= info.height) continue;
