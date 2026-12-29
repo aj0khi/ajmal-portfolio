@@ -7,7 +7,7 @@ import { metricBox, picture, surfaceMaterial } from './surfaces';
 import { brick } from './textures';
 
 const std = (color: string, roughness = 0.6, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-const trim = std('#e9e6de', 0.5);
+const trim = std('#e9e6de', 0.8);
 const dark = std('#24262b', 0.45, 0.3);
 const door = std('#e4e0d6', 0.45);
 let shared: { roof: THREE.Material; concrete: THREE.Material; brick: THREE.Material } | undefined;
@@ -34,11 +34,11 @@ export function roomTexture() {
   return texture;
 }
 
-export function buildHouse(colour: string, glass: THREE.Material, porchLamp: THREE.Material) {
+export function buildHouse(colour: string, glass: THREE.Material, porchLamp: THREE.Material, paint: { door: string }) {
   shared ??= (() => {
     const bricks = brick('#7a3e32'); bricks.repeat.set(0.9, 0.9);
     return {
-      roof: new THREE.MeshStandardMaterial({ map: picture('surfaces/shingles', true), normalMap: picture('surfaces/shingles-n', false), roughness: 0.93 }),
+      roof: new THREE.MeshStandardMaterial({ map: picture('surfaces/shingles', true), normalMap: picture('surfaces/shingles-n', false), roughness: 0.93, color: '#ffffff' }),
       concrete: surfaceMaterial('concrete', { color: '#d8d5cd' }),
       brick: new THREE.MeshStandardMaterial({ map: bricks, roughness: 0.95 })
     };
@@ -127,7 +127,7 @@ export function buildHouse(colour: string, glass: THREE.Material, porchLamp: THR
 
   // Front door under a small porch roof, with a step, a lamp and a path to the drive.
   const DX = -0.55;
-  block(0.96, 2.08, 0.07, std('#5b2a24', 0.4), DX, 1.42, 4.02); block(0.62, 0.62, 0.03, std('#6b342c', 0.4), DX, 0.88, 4.065); block(0.5, 0.7, 0.02, dark, DX, 1.9, 4.06);
+  block(0.96, 2.08, 0.07, std(paint.door, 0.35), DX, 1.42, 4.02); block(0.62, 0.62, 0.03, std(paint.door, 0.35), DX, 0.88, 4.065); block(0.5, 0.7, 0.02, dark, DX, 1.9, 4.06);
   const pane = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.62), glass); pane.position.set(DX, 1.9, 4.075); house.add(pane);
   [-1, 1].forEach((s) => block(0.12, 2.24, 0.12, trim, DX + s * 0.54, 1.46, 4.05)); block(1.3, 0.14, 0.14, trim, DX, 2.55, 4.06);
   const knob = put(new THREE.SphereGeometry(0.035, 12, 8), std('#b9a06a', 0.25, 0.9), DX + 0.38, 1.36, 4.1); knob.castShadow = false;
@@ -149,7 +149,7 @@ export function buildHouse(colour: string, glass: THREE.Material, porchLamp: THR
   block(0.1, 1.05, 0.1, std('#6d543c', 0.9), 4.6, 0.52, 10.6, true);
   const box = new THREE.Shape(); box.moveTo(-0.13, 0); box.lineTo(0.13, 0); box.lineTo(0.13, 0.15); box.absarc(0, 0.15, 0.13, 0, Math.PI, false); box.closePath();
   put(new THREE.ExtrudeGeometry(box, { depth: 0.5, bevelSize: 0.008, bevelThickness: 0.008, bevelSegments: 1, curveSegments: 12 }), dark, 4.6, 1.06, 10.35);
-  block(0.012, 0.16, 0.03, std('#b8281f', 0.5), 4.75, 1.28, 10.45); block(0.012, 0.06, 0.1, std('#b8281f', 0.5), 4.75, 1.34, 10.5);
+  block(0.012, 0.16, 0.03, std('#f5190e', 0.5), 4.75, 1.28, 10.45); block(0.012, 0.06, 0.1, std('#f5190e', 0.5), 4.75, 1.34, 10.5);
   // House meter and hose bib on the drive side, for the eye that looks.
   block(0.26, 0.4, 0.14, std('#9ea3a6', 0.45, 0.4), 4.58, 1.45, 3.2);
   const shrubs = [[-4.0, 4.7], [-3.2, 4.85], [-2.3, 4.7], [-5.0, 3.0], [-5.05, 1.2], [4.95, -0.4], [4.2, 5.0]].map(([x, z]) => new THREE.Vector3(x, 0, z));

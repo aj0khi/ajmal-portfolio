@@ -36,7 +36,7 @@ export function arcade(lounge: THREE.Group, spots: [number, number][]): Update {
     const letter = () => { m.fillStyle = '#0c0d12'; m.fillRect(0, 0, 512, 128); m.fillStyle = accent; m.font = `800 92px ${display()}`; m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillText(title, 256, 70); sign.needsUpdate = true; };
     letter(); document.fonts?.ready.then(letter, () => undefined);
     const head = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.27), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false })); head.position.set(0, 2.265, 0.43); head.rotation.x = 0.06; cabinet.add(head);
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.13, 10), paint('#c9ccd0', { metalness: 0.8 })); stick.position.set(-0.24, 1.24, 0.5); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), paint('#d8342c', { roughness: 0.25 })); knob.position.set(-0.24, 1.31, 0.5); cabinet.add(stick, knob);
+    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.13, 10), paint('#c9ccd0', { metalness: 0.8 })); stick.position.set(-0.24, 1.24, 0.5); const knob = new THREE.Mesh(new THREE.SphereGeometry(0.042, 16, 12), paint('#f5190e', { roughness: 0.25 })); knob.position.set(-0.24, 1.31, 0.5); cabinet.add(stick, knob);
     [0.08, 0.2, 0.32].forEach((bx, b) => { const button = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.03, 16), paint(['#f2a541', accent, '#f3eee4'][b], { roughness: 0.3 })); button.position.set(bx, 1.245 - (b === 1 ? 0.012 : 0), 0.5 + (b === 1 ? 0.03 : 0)); button.rotation.x = 0.3; cabinet.add(button); });
     shade(cabinet); lounge.add(cabinet);
     return { cabinet, c: canvas.getContext('2d')!, texture, accent, knob };

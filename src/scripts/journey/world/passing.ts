@@ -59,7 +59,7 @@ export function createTrain(scene: THREE.Scene, flats: Flat[]) {
     const car = new THREE.Group(); const body = new THREE.Group();
     const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); body.add(mesh); };
     add(new RoundedBoxGeometry(2.5, 2.75, LONG - 0.4, 4, 0.28), paint('#eceae4', { roughness: 0.3 }), 0, 2.02, 0);
-    add(new THREE.BoxGeometry(2.54, 0.3, LONG - 1), paint('#b5261d', { roughness: 0.35 }), 0, 1.12, 0); add(new THREE.BoxGeometry(2.2, 0.5, LONG - 2), paint('#24262b'), 0, 0.55, 0); add(new THREE.BoxGeometry(1.5, 0.35, 5), paint('#8b9095'), 0, 3.5, 0);
+    add(new THREE.BoxGeometry(2.54, 0.3, LONG - 1), paint('#e8180e', { roughness: 0.35 }), 0, 1.12, 0); add(new THREE.BoxGeometry(2.2, 0.5, LONG - 2), paint('#24262b'), 0, 0.55, 0); add(new THREE.BoxGeometry(1.5, 0.35, 5), paint('#8b9095'), 0, 3.5, 0);
     [-1, 1].forEach((s) => { const g = new THREE.PlaneGeometry(LONG - 1.6, 0.95); const mesh = new THREE.Mesh(g, glass); mesh.position.set(s * 1.262, 2.32, 0); mesh.rotation.y = s * Math.PI / 2; body.add(mesh); });
     const nose = k === 0 ? 1 : -1; const front = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.2), paint('#0d1116', { roughness: 0.08, metalness: 0.4 })); front.position.set(0, 2.45, nose * (LONG / 2 - 0.19)); if (nose < 0) front.rotation.y = Math.PI; body.add(front);
     [-0.8, 0.8].forEach((x) => add(new THREE.BoxGeometry(0.28, 0.16, 0.05), nose > 0 ? lamp : tail, x, 1.35, nose * (LONG / 2 - 0.18)));
@@ -92,7 +92,7 @@ export function createTrain(scene: THREE.Scene, flats: Flat[]) {
 export function createBalloons(scene: THREE.Scene) {
   const profile = [[0.9, 0], [1.5, 0.9], [3.1, 2.8], [5.0, 5.2], [6.5, 7.8], [7.2, 10.2], [7.0, 12.4], [5.8, 14.5], [3.6, 16], [1.4, 16.7], [0, 16.85]].map(([r, y]) => new THREE.Vector2(r, y));
   const smooth = new THREE.SplineCurve(profile).getPoints(38).map((p) => new THREE.Vector2(Math.max(0, p.x), p.y));
-  const schemes = [['#d8342c', '#f3eee4', '#f2a541'], ['#2c5f86', '#7fc4ad', '#f3eee4'], ['#f2a541', '#8f2f24', '#f3eee4'], ['#5a43b8', '#f3eee4', '#d8342c'], ['#1f5a5c', '#f2c12e', '#f3eee4']];
+  const schemes = [['#f5190e', '#f3eee4', '#ffa800'], ['#0a5fd0', '#19c79a', '#f3eee4'], ['#ffa800', '#c81a10', '#f3eee4'], ['#6424e0', '#f3eee4', '#f5190e'], ['#008c96', '#ffc800', '#f3eee4']];
   const places = [[-58, 47, -268, 1.05], [16, 58, -318, 0.9], [-36, 40, -138, 0.8], [84, 46, -128, 1], [-22, 74, -372, 0.95]];
   const flame = new THREE.SpriteMaterial({ map: softDot(), color: '#ffa53a', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   const balloons = places.map(([x, y, z, size], k) => {

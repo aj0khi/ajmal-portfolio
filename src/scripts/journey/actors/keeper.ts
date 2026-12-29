@@ -16,25 +16,25 @@ const looks = (k: Marks): Record<string, { colour: string; bump: string; rough?:
   shirt: { sheen: true, bump: `kNoise(q * vec3(9.0, 6.0, 9.0) + q.y * 5.0) * 0.012 + kNoise(q * 26.0) * 0.0022 + sin(q.x * 1500.0) * sin(q.y * 1500.0) * 0.00012 * near`, colour: `
     vec3 arm = m - ${v3(k.shoulder)}; vec3 reach = ${v3(k.wrist)} - ${v3(k.shoulder)}; float down = dot(arm, reach) / dot(reach, reach);
     if (q.y > ${f(k.collar)} + max(0.0, 0.02 - q.z) * 0.32 && abs(q.x) < 0.13) discard;
-    c = vec3(0.006, 0.235, 0.15);
+    c = vec3(0.93, 0.50, 0.0);
     float chevron = q.y - ${f(k.hem + 0.42)} - abs(q.x) * 0.55;
     float bars = step(0.5, fract(chevron * 9.0)) * step(0.0, chevron) * step(chevron, 0.34) * smoothstep(0.34, 0.0, chevron);
-    if (down < 0.05) c = mix(c, vec3(0.03, 0.42, 0.25), bars * 0.75);
-    float flank = smoothstep(0.184, 0.187, abs(q.x)) * step(down, 0.06) * step(q.y, ${f(k.shoulder[1] - 0.17)}); c = mix(c, vec3(0.004, 0.045, 0.055), flank);
-    c = mix(c, vec3(0.55, 0.86, 0.05), smoothstep(0.176, 0.178, abs(q.x)) * (1.0 - flank) * step(abs(q.x), 0.19) * step(down, 0.06) * step(q.y, ${f(k.shoulder[1] - 0.17)}));
-    c = mix(c, vec3(0.004, 0.045, 0.055), smoothstep(0.62, 0.63, down)); c = mix(c, vec3(0.55, 0.86, 0.05), step(abs(down - 0.615), 0.018)); c = mix(c, vec3(0.55, 0.86, 0.05), step(0.955, down));
-    if (q.y > ${f(k.collar - 0.022)} + max(0.0, 0.02 - q.z) * 0.32 && abs(q.x) < 0.14) c = vec3(0.55, 0.86, 0.05);
+    if (down < 0.05) c = mix(c, vec3(1.0, 0.74, 0.10), bars * 0.75);
+    float flank = smoothstep(0.184, 0.187, abs(q.x)) * step(down, 0.06) * step(q.y, ${f(k.shoulder[1] - 0.17)}); c = mix(c, vec3(0.012, 0.022, 0.085), flank);
+    c = mix(c, vec3(0.80, 0.012, 0.01), smoothstep(0.176, 0.178, abs(q.x)) * (1.0 - flank) * step(abs(q.x), 0.19) * step(down, 0.06) * step(q.y, ${f(k.shoulder[1] - 0.17)}));
+    c = mix(c, vec3(0.012, 0.022, 0.085), smoothstep(0.62, 0.63, down)); c = mix(c, vec3(0.80, 0.012, 0.01), step(abs(down - 0.615), 0.018)); c = mix(c, vec3(0.80, 0.012, 0.01), step(0.955, down));
+    if (q.y > ${f(k.collar - 0.022)} + max(0.0, 0.02 - q.z) * 0.32 && abs(q.x) < 0.14) c = vec3(0.80, 0.012, 0.01);
     if (q.y < ${f(k.hem + 0.016)} && down < 0.3) c *= 0.72;` },
   shorts: { sheen: true, bump: `kNoise(q * vec3(13.0, 5.0, 13.0)) * 0.010 + kNoise(q * 30.0) * 0.002`, colour: `
-    c = vec3(0.004, 0.045, 0.055); if (q.y < ${f(k.cuff + 0.045)} && q.y > ${f(k.cuff + 0.03)}) c = vec3(0.55, 0.86, 0.05);` },
+    c = vec3(0.012, 0.022, 0.085); if (q.y < ${f(k.cuff + 0.045)} && q.y > ${f(k.cuff + 0.03)}) c = vec3(0.80, 0.012, 0.01);` },
   sock: { sheen: true, bump: `sin(atan(m.x - 0.17, q.z) * 90.0) * 0.0004 * near + kNoise(q * vec3(20.0, 60.0, 20.0)) * 0.0016`, colour: `
-    c = vec3(0.006, 0.235, 0.15); float below = ${f(k.knee - 0.04)} - q.y; if (below < 0.0) discard; if (below < 0.055) c = vec3(0.004, 0.045, 0.055); if (abs(below - 0.075) < 0.008 || abs(below - 0.1) < 0.008) c = vec3(0.55, 0.86, 0.05);` },
+    c = vec3(0.93, 0.50, 0.0); float below = ${f(k.knee - 0.04)} - q.y; if (below < 0.0) discard; if (below < 0.055) c = vec3(0.012, 0.022, 0.085); if (abs(below - 0.075) < 0.008 || abs(below - 0.1) < 0.008) c = vec3(0.80, 0.012, 0.01);` },
   boot: { bump: `kNoise(q * 60.0) * 0.0006`, rough: `r = q.y < ${f(k.sole + 0.016)} ? 0.7 : 0.3;`, colour: `
     c = vec3(0.86); if (q.z > 0.06 && fract(q.z * 28.0) < 0.32 && rn.y > 0.72) c = vec3(0.6); if (fract((q.z - q.y * 0.7) * 11.0) < 0.42 && abs(rn.x) > 0.55 && q.z > -0.02 && q.z < 0.13) c = vec3(0.70, 0.012, 0.02);
     if (q.y < ${f(k.sole + 0.016)}) c = vec3(0.60, 0.01, 0.018); if (q.y > 0.095 && q.z < 0.03) c = vec3(0.012);` },
   glove: { bump: `kNoise(q * 34.0) * 0.0022 + kNoise(q * 120.0) * 0.0004 * near`, colour: `
     vec3 side = vec3(q.x < 0.0 ? -rn.x : rn.x, rn.yz); float palm = dot(side, normalize(${v3(k.palm)})); vec3 hand = m - ${v3(k.wrist)}; float out_ = dot(hand, normalize(${v3(k.wrist)} - ${v3(k.elbow)}));
-    c = mix(vec3(0.55, 0.86, 0.05), vec3(0.83, 0.83, 0.80), smoothstep(0.10, 0.16, palm)); if (palm < -0.45 && fract(out_ * 26.0) < 0.3 && out_ > 0.05) c = vec3(0.006, 0.235, 0.15);
+    c = mix(vec3(0.80, 0.012, 0.01), vec3(0.83, 0.83, 0.80), smoothstep(0.10, 0.16, palm)); if (palm < -0.45 && fract(out_ * 26.0) < 0.3 && out_ > 0.05) c = vec3(0.93, 0.50, 0.0);
     if (out_ < 0.03) c = vec3(0.012, 0.03, 0.035); if (abs(out_ - 0.002) < 0.006) c = vec3(0.70, 0.012, 0.02);` },
   skin: { bump: `kNoise(q * 90.0) * 0.0005 * near`, rough: `r = 0.5 + 0.12 * kNoise(q * 20.0);`, colour: `
     c = vec3(0.47, 0.245, 0.145) * (0.95 + 0.1 * kNoise(q * 22.0)); vec3 e = q - vec3(0.0, ${f(k.eye[1])}, ${f(k.eye[2])}); float ax = abs(q.x);
@@ -59,7 +59,7 @@ float kNoise(vec3 p) { vec3 i = floor(p); vec3 w = fract(p); w = w * w * (3.0 - 
 `;
 /** Paints one part of him. `rest` turns stored positions back into metres (the file is packed). */
 function painted(name: string, marks: Marks, rest: THREE.Matrix4) {
-  const look = looks(marks)[name]; const material = look.sheen ? new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.1, sheenRoughness: 0.5, sheenColor: new THREE.Color('#bfe9d8') }) : new THREE.MeshStandardMaterial({ roughness: name === 'boot' ? 0.3 : name === 'hair' ? 0.62 : 0.6 });
+  const look = looks(marks)[name]; const material = look.sheen ? new THREE.MeshPhysicalMaterial({ roughness: 0.82, sheen: 0.1, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ffe6a8') }) : new THREE.MeshStandardMaterial({ roughness: name === 'boot' ? 0.3 : name === 'hair' ? 0.62 : 0.6 });
   if (['shirt', 'shorts', 'hair', 'sock'].includes(name)) material.side = THREE.DoubleSide;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uRest = { value: rest };

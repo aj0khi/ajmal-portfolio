@@ -11,16 +11,16 @@ import { castConcrete, metricBox, surfaceMaterial } from './surfaces';
 type Point = [number, number];
 interface Skin { bay: number; floor: number; mullion: number; spandrel: number; solid: string; glass: string; grid?: number }
 const skins = {
-  bow: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.24, solid: '#aab4bb', glass: '#8fb0bd', grid: 1 },
-  blue: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.2, solid: '#7d8b96', glass: '#7fa3b8' },
-  sky: { bay: 1.9, floor: 1.7, mullion: 0.06, spandrel: 0.12, solid: '#c9ced1', glass: '#9cb7bd' },
-  granite: { bay: 1.6, floor: 1.7, mullion: 0.03, spandrel: 0.52, solid: '#8d4f41', glass: '#6d7c84' },
-  pink: { bay: 1.3, floor: 1.7, mullion: 0.24, spandrel: 0.3, solid: '#b99a88', glass: '#6f9a8e' },
-  steel: { bay: 1.4, floor: 1.7, mullion: 0.09, spandrel: 0.3, solid: '#9ba2a7', glass: '#7c94a4' },
-  sand: { bay: 1.8, floor: 1.8, mullion: 0.2, spandrel: 0.46, solid: '#b8a98f', glass: '#6c7d86' },
-  campus: { bay: 1.9, floor: 2.25, mullion: 0.05, spandrel: 0.05, solid: '#e6e6e0', glass: '#a9cfc6', grid: 2 },
-  lab: { bay: 1.75, floor: 4.3, mullion: 0.045, spandrel: 0.04, solid: '#2f3338', glass: '#93b3b8' },
-  dark: { bay: 1.5, floor: 1.7, mullion: 0.06, spandrel: 0.34, solid: '#3b4249', glass: '#6a8494' }
+  bow: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.24, solid: '#a8d4ea', glass: '#2f9fd8', grid: 1 },
+  blue: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.2, solid: '#4f8fc8', glass: '#1470d0' },
+  sky: { bay: 1.9, floor: 1.7, mullion: 0.06, spandrel: 0.12, solid: '#cfeeee', glass: '#28c0c4' },
+  granite: { bay: 1.6, floor: 1.7, mullion: 0.03, spandrel: 0.52, solid: '#c2381c', glass: '#2f6d98' },
+  pink: { bay: 1.3, floor: 1.7, mullion: 0.24, spandrel: 0.3, solid: '#f09a66', glass: '#1fa283' },
+  steel: { bay: 1.4, floor: 1.7, mullion: 0.09, spandrel: 0.3, solid: '#8fb8d8', glass: '#2b8ae6' },
+  sand: { bay: 1.8, floor: 1.8, mullion: 0.2, spandrel: 0.46, solid: '#eab83e', glass: '#2a7cb0' },
+  campus: { bay: 1.9, floor: 2.25, mullion: 0.05, spandrel: 0.05, solid: '#f4f4ee', glass: '#7fd8c4', grid: 2 },
+  lab: { bay: 1.75, floor: 4.3, mullion: 0.045, spandrel: 0.04, solid: '#20262e', glass: '#2fb0c8' },
+  dark: { bay: 1.5, floor: 1.7, mullion: 0.06, spandrel: 0.34, solid: '#1f3f78', glass: '#2f86e6' }
 } satisfies Record<string, Skin>;
 
 const MAX = 32;
@@ -91,7 +91,7 @@ function facade() {
           roomLight = warm * average * glassy * (0.25 + 1.15 * uNight);
           vec3 pane3 = vGlass * (0.8 + 0.25 * rnd(seed + 4.0));
           // The campus library's coloured glass: pale, green and blue panes, shuffled.
-          if (vTower.y > 1.5) { float pick = rnd(seed + 5.0); pane3 = pick < 0.3 ? vec3(0.86, 0.9, 0.86) : pick < 0.55 ? vec3(0.45, 0.68, 0.64) : pick < 0.75 ? vec3(0.32, 0.5, 0.58) : pick < 0.9 ? vec3(0.62, 0.78, 0.7) : vec3(0.2, 0.33, 0.4); }
+          if (vTower.y > 1.5) { float pick = rnd(seed + 5.0); pane3 = pick < 0.24 ? vec3(0.85, 0.95, 0.9) : pick < 0.5 ? vec3(0.08, 0.72, 0.62) : pick < 0.72 ? vec3(0.03, 0.42, 0.85) : pick < 0.86 ? vec3(0.35, 0.85, 0.3) : pick < 0.93 ? vec3(1.0, 0.72, 0.03) : vec3(0.02, 0.16, 0.5); }
           diffuseColor.rgb = mix(diffuseColor.rgb * weather, pane3, glassy);
         }`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, glassy);')
@@ -227,7 +227,7 @@ export function roboticsLab(sign: THREE.Texture) {
   [[1.6, -5], [7, -9], [8.2, -9]].forEach(([x, z]) => { const flue = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 1.6, 14), zinc); flue.position.set(x, 10.7, z); flue.castShadow = true; group.add(flue); });
   // Paving, two planters, and the name in the joint between the panels.
   slab(26, 0.14, 11, 0, 0.0, 4.6, castConcrete(0.3), 3);
-  const leaf = new THREE.MeshStandardMaterial({ color: '#4b6b3c', roughness: 0.95 }); const random = seeded(88);
+  const leaf = new THREE.MeshStandardMaterial({ color: '#3c9422', roughness: 0.95 }); const random = seeded(88);
   [-11, 11].forEach((x) => { slab(2.6, 0.62, 1.1, x, 0.35, 2.4, cast, 3); for (let i = 0; i < 26; i += 1) { const blade = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.7 + random() * 0.7, 4), leaf); blade.position.set(x + (random() - 0.5) * 2.2, 0.95, 2.4 + (random() - 0.5) * 0.7); blade.rotation.set((random() - 0.5) * 0.7, random() * 6, (random() - 0.5) * 0.7); group.add(blade); } });
   const board = new THREE.Mesh(new THREE.PlaneGeometry(10, 1.22), new THREE.MeshStandardMaterial({ map: sign, roughness: 0.5, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.18 })); board.position.set(-3.6, 6.5, 0.8); group.add(board);
   slab(10.16, 1.36, 0.1, -3.6, 6.5, 0.73, steel);

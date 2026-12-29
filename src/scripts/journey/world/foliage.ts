@@ -143,7 +143,12 @@ function scaleUv(geometry: THREE.BufferGeometry, u: number, v: number) {
 // Leaves are lit by the normal of the whole crown, not of each card, on both of its faces, so a
 // tree shades as one soft mass. A breath of wind moves the tips.
 export function leafMaterial(kind: 'spruce' | 'oak' | 'ash') {
-  const material = new THREE.MeshStandardMaterial({ map: picture(`foliage/${kind}`, true), vertexColors: true, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.78, envMapIntensity: 0.9 });
+  return blowing(new THREE.MeshStandardMaterial({ map: picture(`foliage/${kind}`, true), vertexColors: true, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, roughness: 0.78, envMapIntensity: 0.9 }));
+}
+/** The same leaves, writing depth and nothing else. A crown is a dozen leaves deep; drawn first, this
+ *  lets the graphics card light only the ones that show. Set back a hair so they pass its test. */
+const leafDepth = (leaf: THREE.MeshStandardMaterial) => blowing(new THREE.MeshBasicMaterial({ map: leaf.map, alphaTest: 0.4, alphaToCoverage: true, side: THREE.DoubleSide, colorWrite: false, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 4 }));
+function blowing<T extends THREE.Material>(material: T): T {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind;
     shader.vertexShader = shader.vertexShader
@@ -192,6 +197,7 @@ export interface Planting { x: number; y: number; z: number; size: number; tall:
 export function plantTrees(scene: THREE.Scene, kind: 'spruce' | 'broad', plantings: Planting[]) {
   const shapes = kind === 'spruce' ? [spruceGeometry(5), spruceGeometry(12)] : [broadGeometry(3), broadGeometry(8)];
   const leaf = leafMaterial(kind === 'spruce' ? 'spruce' : 'oak'); const bark = barkMaterial(kind === 'spruce' ? 'pine' : 'oak');
+  const depth = leafDepth(leaf); leaf.depthWrite = false;
   const place = new THREE.Object3D();
   const pose = (p: Planting) => { place.position.set(p.x, p.y - 0.12, p.z); place.rotation.set(0, p.turn, 0); place.scale.set(p.size, p.size * p.tall, p.size); place.updateMatrix(); return place.matrix; };
   const STRETCH = 42; // metres of road to a batch
@@ -216,7 +222,8 @@ export function plantTrees(scene: THREE.Scene, kind: 'spruce' | 'broad', plantin
     list.forEach((p, i) => { crowns.setMatrixAt(i, pose(p)); crowns.setColorAt(i, p.tone); trunks.setMatrixAt(i, place.matrix); });
     crowns.castShadow = trunks.castShadow = crowns.receiveShadow = trunks.receiveShadow = true;
     crowns.computeBoundingSphere(); trunks.computeBoundingSphere();
-    scene.add(crowns, trunks);
+    const first = new THREE.InstancedMesh(shape.leaves, depth, 0); first.instanceMatrix = crowns.instanceMatrix; first.count = list.length; first.boundingSphere = crowns.boundingSphere; first.renderOrder = -2;
+    scene.add(first, crowns, trunks);
   });
 }
 
@@ -226,7 +233,7 @@ export function plantShrubs(scene: THREE.Scene, spots: THREE.Vector3[]) {
   const place = new THREE.Object3D(); const tone = new THREE.Color();
   spots.forEach((spot, i) => {
     place.position.copy(spot); place.rotation.y = random() * 6; place.scale.setScalar(0.75 + random() * 0.45); place.updateMatrix();
-    mesh.setMatrixAt(i, place.matrix); mesh.setColorAt(i, tone.setRGB(0.55, 0.62, 0.45).multiplyScalar(0.8 + random() * 0.3));
+    mesh.setMatrixAt(i, place.matrix); mesh.setColorAt(i, tone.setRGB(0.46, 0.8, 0.32).multiplyScalar(0.8 + random() * 0.3));
   });
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.computeBoundingSphere();

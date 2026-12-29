@@ -5,7 +5,8 @@
 //
 //   high    post-processing (bloom, tilt-shift, vignette, MSAA), shadows, sharp pixels
 //   medium  shadows and grass, the browser's own antialiasing, a little softer
-//   low     no shadows, no grass, one pixel per CSS pixel
+//   low     no shadows, one pixel per CSS pixel; no grass on devices that start here (phones, old
+//           laptops). It costs a millisecond or three, so a laptop that dips keeps its lawns.
 export type Tier = 0 | 1 | 2;
 export const tierNames = ['low', 'medium', 'high'] as const;
 

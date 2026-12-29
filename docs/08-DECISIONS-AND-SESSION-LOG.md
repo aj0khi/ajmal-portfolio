@@ -260,3 +260,15 @@ Ajmal asked for the nicest lighting, with the northern lights he liked, and for 
 - **Stress-tested** over 55 dive targets, frame by frame: no broken poses, no joint turning more than 19 degrees in a frame, and both gloves on the ball when it's saved.
 - **He carries his own floodlight** (a camera-facing fill in his shader): the sun and moon both stand behind that goal, and with the sky dial on Night he was nearly black.
 - **Speed on Ajmal's laptop:** neither the keeper nor the aurora costs a measurable amount at medium quality. The page as a whole is heavier than before the games: 16 to 37 fps at medium at the stops timed, with the laptop's clock drifting between runs. On auto the soccer stop fell to the low tier (no grass) at about 56 fps. Still open.
+
+## 2026-12-28 (late) — Real reds, real yellows
+
+Ajmal asked for a more vibrant palette everywhere ("make a red red, yellow yellow") and more detail where it was still missing.
+
+- **Colour comes from the paint, not a filter.** One set of strong pigments replaces the muted ones across the scenery; each house has its own colour; towers, library glass, water, flowers and street trees are repainted. The tone curve (`main.ts`) returns colour in proportion to how pure it already is, and gives greens the least, or the lawns drown out everything on them.
+- **Skies that don't go grey** (`world/sky.ts` `mixColor`): a plain average of a gold hour and a blue one is grey, which is what downtown and the Saddledome stood under. Blends now keep as much colour as their two ends.
+- **New detail** (`world/dress.ts`): picket fences, flower boxes, shutters, parked cars, carts, hydrants and hoops on the street; sponsor boards (Ajmal's own projects and businesses), stands with a crowd, dugouts and floodlights at the pitch; banners and a red rim on the Saddledome; freight containers at the dock; a neon sign, lit floor and mural at the arcade; fins and flower tubs at the lab; pennants and drums at the rover garage. Each place is baked into one or two meshes.
+- **Hills** (`world/ground.ts`): ledges of rock and patches of heather where turf gets steep; the hill over the launch pad has the badlands' beds.
+- **Keeper** now wears yellow and navy with red trim; in green he vanished into the pitch.
+- **Speed:** tree crowns draw their depth first, so only visible leaves are lit. A laptop that dips keeps its grass; only devices that start on the low tier go without.
+- **Checked:** all twelve games by bot, text contrast of 4.5:1 or better at the stops sampled on desktop and phone sizes, no bad frames in the scan.

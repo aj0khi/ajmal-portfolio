@@ -24,7 +24,7 @@ function sheet(colour: string, rust: number, seam = false) {
 /** Local +z is the front. The door opening is 5 m wide, centred. */
 export function roverGarage(sign: THREE.Texture) {
   const group = new THREE.Group(); const W = 16; const D = 12; const H = 5.6; const RISE = 2.1;
-  const wall = sheet('#c3c9cc', 0.7); const roofing = sheet('#5c6870', 0.25, true); const trim = paint('#8d2a22', { roughness: 0.45, metalness: 0.3 }); const steel = paint('#5a6067', { metalness: 0.7, roughness: 0.4 });
+  const wall = sheet('#c3c9cc', 0.7); const roofing = sheet('#5c6870', 0.25, true); const trim = paint('#cf170f', { roughness: 0.45, metalness: 0.3 }); const steel = paint('#5a6067', { metalness: 0.7, roughness: 0.4 });
   const add = (g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, turn = 0) => { const mesh = new THREE.Mesh(g, m); mesh.position.set(x, y, z); mesh.rotation.y = turn; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh; };
   const TILE = 1.6;
   add(metricBox(0.12, H, D, TILE), wall, -W / 2, H / 2, -D / 2); add(metricBox(0.12, H, D, TILE), wall, W / 2, H / 2, -D / 2); add(metricBox(W, H, 0.12, TILE), wall, 0, H / 2, -D);
@@ -51,7 +51,7 @@ export function roverGarage(sign: THREE.Texture) {
   // ---------- Inside ----------
   for (let z = -2; z > -D; z -= 3.2) { [-1, 1].forEach((s) => { const beam = add(new THREE.BoxGeometry(0.14, 0.22, W / 2 / Math.cos(pitch)), steel, s * W / 4, H + RISE / 2 - 0.22, z); beam.rotation.set(0, Math.PI / 2, 0); beam.rotateX(s * pitch); add(new THREE.BoxGeometry(0.18, H, 0.22), steel, s * (W / 2 - 0.16), H / 2, z); }); add(new THREE.BoxGeometry(W, 0.12, 0.1), steel, 0, H - 0.1, z); }
   const tube = new THREE.MeshBasicMaterial({ color: '#fffbe9' }); [-3.4, 0, 3.4].forEach((x) => { add(new THREE.BoxGeometry(0.26, 0.09, 2.6), paint('#e9e9e4'), x, H - 0.32, -5.6); const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.4, 8).rotateX(Math.PI / 2), tube); lamp.position.set(x, H - 0.4, -5.6); group.add(lamp); });
-  const wood = paint('#8d6a45', { roughness: 0.9 }); const dark = paint('#24272c', { roughness: 0.7 }); const red = paint('#b8281f', { roughness: 0.35, metalness: 0.2 }); const random = seeded(5);
+  const wood = paint('#8d6a45', { roughness: 0.9 }); const dark = paint('#24272c', { roughness: 0.7 }); const red = paint('#e0150c', { roughness: 0.35, metalness: 0.2 }); const random = seeded(5);
   // The bench the motors stand on, a pegboard of tools over the back one, and shelves of bins.
   add(new RoundedBoxGeometry(5, 0.1, 1.6, 2, 0.02), wood, 0, 0.85, -5); [[-2.3, -4.35], [2.3, -4.35], [-2.3, -5.65], [2.3, -5.65]].forEach(([x, z]) => add(new THREE.BoxGeometry(0.1, 0.8, 0.1), steel, x, 0.4, z)); add(new THREE.BoxGeometry(4.6, 0.05, 1.3), steel, 0, 0.25, -5);
   add(new RoundedBoxGeometry(7, 0.1, 1.1, 2, 0.02), wood, -3.6, 0.95, -D + 0.75); add(new THREE.BoxGeometry(6.8, 0.85, 0.9), dark, -3.6, 0.45, -D + 0.75); add(new THREE.BoxGeometry(6.6, 1.7, 0.05), paint('#b99a6c', { roughness: 0.95 }), -3.6, 2.1, -D + 0.12);
@@ -61,7 +61,7 @@ export function roverGarage(sign: THREE.Texture) {
   add(new RoundedBoxGeometry(1.15, 1.15, 0.65, 3, 0.03), red, -6.6, 0.75, -4.2, 0.5); for (let i = 0; i < 5; i += 1) { const drawer = add(new THREE.BoxGeometry(1.0, 0.02, 0.02), steel, -6.6 + Math.sin(0.5) * 0.34, 0.36 + i * 0.2, -4.2 + Math.cos(0.5) * 0.34, 0.5); drawer.castShadow = false; }
   const wheel = (x: number, y: number, z: number, flat: boolean, turn = 0) => { const holder = new THREE.Group(); const tyre = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.3, 28), dark); const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.32, 20), steel); holder.add(tyre, hub); for (let i = 0; i < 18; i += 1) { const cleat = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.05), dark); const a = (i / 18) * Math.PI * 2; cleat.position.set(Math.cos(a) * 0.41, 0, Math.sin(a) * 0.41); cleat.rotation.y = -a; holder.add(cleat); } if (!flat) holder.rotation.set(Math.PI / 2, 0, turn); holder.position.set(x, y, z); holder.traverse((o) => { o.castShadow = o.receiveShadow = true; }); group.add(holder); };
   [0.17, 0.48, 0.79].forEach((y) => wheel(5.9, y, -2.2, true)); wheel(5.0, 0.4, 0.75, false, 0.2);
-  const drum = paint('#2f5f86', { metalness: 0.4, roughness: 0.4 }); add(new THREE.CylinderGeometry(0.33, 0.33, 0.95, 28), drum, 7.1, 0.52, 0.8); [0.22, 0.52, 0.82].forEach((y) => add(new THREE.CylinderGeometry(0.345, 0.345, 0.03, 28), drum, 7.1, y + 0.02, 0.8));
+  const drum = paint('#0b62d6', { metalness: 0.4, roughness: 0.4 }); add(new THREE.CylinderGeometry(0.33, 0.33, 0.95, 28), drum, 7.1, 0.52, 0.8); [0.22, 0.52, 0.82].forEach((y) => add(new THREE.CylinderGeometry(0.345, 0.345, 0.03, 28), drum, 7.1, y + 0.02, 0.8));
   add(new RoundedBoxGeometry(1, 0.7, 0.8, 2, 0.02), wood, -7, 0.4, 1.0, 0.2); add(new RoundedBoxGeometry(0.75, 0.5, 0.6, 2, 0.02), wood, -6.95, 1.0, 1.0, -0.15);
   return mergeStatic(group);
 }

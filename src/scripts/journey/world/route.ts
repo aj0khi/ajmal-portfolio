@@ -60,11 +60,11 @@ export const earthRoad = makeRoad([
 
 // Chapters by metres along the road. Each blends into the next over `blend` metres.
 export const biomes = [
-  { name: 'street', from: 0, grass: '#5d7744', dry: '#8c8a55', amplitude: 16 },
-  { name: 'downtown', from: 150, grass: '#66765a', dry: '#8d8f78', amplitude: 5 },
-  { name: 'campus', from: 270, grass: '#527a3e', dry: '#7a8a50', amplitude: 12 },
-  { name: 'badlands', from: 515, grass: '#b2673f', dry: '#d3a072', amplitude: 46 },
-  { name: 'prairie', from: 690, grass: '#a8935a', dry: '#c4ad6c', amplitude: 14 }
+  { name: 'street', from: 0, grass: '#2c7a22', dry: '#6d8c2c', amplitude: 16 },
+  { name: 'downtown', from: 150, grass: '#317d28', dry: '#6c9036', amplitude: 5 },
+  { name: 'campus', from: 270, grass: '#2a6b26', dry: '#5f8a34', amplitude: 12 },
+  { name: 'badlands', from: 515, grass: '#c05c30', dry: '#dba06c', amplitude: 46 },
+  { name: 'prairie', from: 690, grass: '#b58d3a', dry: '#d6b55a', amplitude: 14 }
 ] as const;
 const BLEND = 30;
 

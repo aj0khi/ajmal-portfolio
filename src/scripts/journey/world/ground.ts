@@ -49,7 +49,17 @@ export function groundMaterial() {
         float drift = smoothstep(0.35, 0.65, fbm3(vGround.xz * 0.09));
         vec3 turf = mix(across(uMeadow, 2.6, blend), across(uMeadow, 7.3, blend), 0.25 + 0.5 * drift);
         float light = dot(turf, vec3(0.3, 0.59, 0.11)) / 0.085;
-        lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.38) * broad;
+        lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.2) * broad;
+        // Where a hill gets steep the turf breaks: grey ledges through the green, darker grass and
+        // heather in the hollows between.
+        float steep = 1.0 - upright.y;
+        if (steep > 0.12) {
+          vec3 bare = 1.0 / max(vColor.rgb, vec3(0.05)); float tear = fbm3(vec2(vGround.x + vGround.z * 0.6, vGround.y * 2.6) * 0.16); float fray = fbm3(vGround.xz * 0.42 + vGround.y * 0.3);
+          float ledge = smoothstep(0.5, 0.6, tear * 0.72 + fray * 0.3 + (steep - 0.3) * 0.45) * smoothstep(0.16, 0.3, steep);
+          lawn *= mix(1.0, 0.62 + 0.7 * fray, smoothstep(0.12, 0.3, steep));
+          lawn = mix(lawn, bare * vec3(0.30, 0.07, 0.26) * light, 0.55 * smoothstep(0.6, 0.72, fbm3(vGround.xz * 0.2 + 31.0)) * smoothstep(0.14, 0.26, steep));
+          if (ledge > 0.01) { float grain = across(uRock, 7.0, blend).r / 0.42; lawn = mix(lawn, bare * vec3(0.27, 0.25, 0.235) * grain * (0.7 + 0.6 * fray), ledge); }
+        }
         if (abs(uSeason.z) > 0.0) {
           vec3 undo = 1.0 / max(vColor.rgb, vec3(0.05)); // the vertex colours are multiplied in after this
           float here = seasonNear(vGround.xz); float lie = fbm3(vGround.xz * 0.6);
@@ -63,7 +73,7 @@ export function groundMaterial() {
         float gritLight = dot(grit, vec3(0.3, 0.59, 0.11)) / 0.23;
         float bed = vGround.y + sin(vGround.x * 0.045 + vGround.z * 0.03) * 1.6 + sin(vGround.z * 0.13 - vGround.x * 0.09) * 0.5 + (fbm2(vGround.xz * 0.35) - 0.5) * 0.9;
         float cliff = smoothstep(0.1, 0.38, 1.0 - upright.y) * smoothstep(0.6, 3.0, vGround.y);
-        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.86);
+        stone = mix(diffuseColor.rgb, texture2D(uStrata, vec2(0.5, bed / 36.0)).rgb, cliff * 0.86); stone = mix(vec3(dot(stone, vec3(0.3, 0.59, 0.11))), stone, 1.14);
         // Two scales of the same cliff face, traded in broad drifts, so no patch is seen twice.
         float face = 0.0;
         if (cliff > 0.01) {

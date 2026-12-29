@@ -18,10 +18,10 @@ interface Keyframe {
 // with sky light, so nothing on the ground ever sinks to black.
 const keys: Keyframe[] = [
   { top: '#23459e', horizon: '#f9ad92', ground: '#5d6488', arch: '#5b62ae', archStrength: 0.3, sun: '#dfe6ff', sunIntensity: 3.4, sunElevation: 0.68, sunAzimuth: -0.6, hemiSky: '#bccbff', hemiGround: '#8b8794', hemi: 3.4, lamps: 1, stars: 0.8, fog: '#8f8fc0', puffs: 0.12, aurora: 1, glow: 0.24 },
-  { top: '#3f80d6', horizon: '#ffcb90', ground: '#7a6c5c', arch: '#9c97ae', archStrength: 0.5, sun: '#ffd9a8', sunIntensity: 3.2, sunElevation: 0.32, sunAzimuth: 0.4, hemiSky: '#c6d6f2', hemiGround: '#7d6c54', hemi: 1.35, lamps: 0.2, stars: 0, fog: '#e3c4a8', puffs: 0.55, aurora: 0, glow: 0.6 },
-  { top: '#2f7edc', horizon: '#b9dcf4', ground: '#7a7262', arch: '#d3dae4', archStrength: 0.3, sun: '#fff0d6', sunIntensity: 3.8, sunElevation: 0.7, sunAzimuth: 0.7, hemiSky: '#cfe2fa', hemiGround: '#7d6f58', hemi: 1.05, lamps: 0, stars: 0, fog: '#bdd5e4', puffs: 1, aurora: 0, glow: 0.6 },
-  { top: '#2778dc', horizon: '#c2e0f4', ground: '#8a6e56', arch: '#e2e6ea', archStrength: 0.25, sun: '#fff6e6', sunIntensity: 3.7, sunElevation: 1.02, sunAzimuth: -0.6, hemiSky: '#dcebfb', hemiGround: '#8f6a50', hemi: 1.05, lamps: 0, stars: 0, fog: '#d5dcda', puffs: 1, aurora: 0, glow: 0.6 },
-  { top: '#3c56b8', horizon: '#ffb066', ground: '#7a5648', arch: '#d98a9c', archStrength: 0.6, sun: '#ffcb92', sunIntensity: 3.4, sunElevation: 0.3, sunAzimuth: -1.9, hemiSky: '#b9b2f2', hemiGround: '#8a6452', hemi: 1.9, lamps: 0.5, stars: 0.25, fog: '#e4a48a', puffs: 0.75, aurora: 0.3, glow: 0.5 }
+  { top: '#2a78e0', horizon: '#ffbe6a', ground: '#7a6c5c', arch: '#c08fb4', archStrength: 0.5, sun: '#ffd9a8', sunIntensity: 3.2, sunElevation: 0.32, sunAzimuth: 0.4, hemiSky: '#c6d6f2', hemiGround: '#7d6c54', hemi: 1.35, lamps: 0.2, stars: 0, fog: '#f2c08e', puffs: 0.55, aurora: 0, glow: 0.6 },
+  { top: '#1268e6', horizon: '#7cc6ff', ground: '#7a7262', arch: '#cfe2f6', archStrength: 0.18, sun: '#fff0d6', sunIntensity: 3.8, sunElevation: 0.7, sunAzimuth: 0.7, hemiSky: '#cfe2fa', hemiGround: '#7d6f58', hemi: 1.05, lamps: 0, stars: 0, fog: '#9fd0f2', puffs: 1, aurora: 0, glow: 0.6 },
+  { top: '#0c62e2', horizon: '#86ccff', ground: '#8a6e56', arch: '#dcebfa', archStrength: 0.15, sun: '#fff6e6', sunIntensity: 3.7, sunElevation: 1.02, sunAzimuth: -0.6, hemiSky: '#dcebfb', hemiGround: '#8f6a50', hemi: 1.05, lamps: 0, stars: 0, fog: '#c4dcec', puffs: 1, aurora: 0, glow: 0.6 },
+  { top: '#3a45c4', horizon: '#ff9c3a', ground: '#7a5648', arch: '#f0608e', archStrength: 0.6, sun: '#ffcb92', sunIntensity: 3.4, sunElevation: 0.3, sunAzimuth: -1.9, hemiSky: '#b9b2f2', hemiGround: '#8a6452', hemi: 1.9, lamps: 0.5, stars: 0.25, fog: '#f09a6c', puffs: 0.75, aurora: 0.3, glow: 0.5 }
 ];
 // The sky the visitor can pick for themselves, whatever stop they're at (see `moods` below).
 const night: Keyframe = { top: '#0a1c50', horizon: '#46619c', ground: '#1d2743', arch: '#2a3a6e', archStrength: 0.25, sun: '#b9caff', sunIntensity: 1.9, sunElevation: 0.72, sunAzimuth: -0.6, hemiSky: '#8fa6e6', hemiGround: '#3f4a66', hemi: 2.1, lamps: 1, stars: 1, fog: '#3c5288', puffs: 0.18, aurora: 1, glow: 0.4 };
@@ -31,7 +31,14 @@ const moods: { name: Mood; key: Keyframe; amount: number }[] = [{ name: 'noon', 
 const space: Pick<Keyframe, 'top' | 'horizon' | 'ground' | 'fog'> = { top: '#000004', horizon: '#0d1638', ground: '#02030a', fog: '#05070f' };
 
 const mixTarget = new THREE.Color();
-const mixColor = (a: string, b: string, t: number, out: THREE.Color) => out.set(a).lerp(mixTarget.set(b), t);
+const strength = (c: THREE.Color) => Math.max(c.r, c.g, c.b) - Math.min(c.r, c.g, c.b);
+// Halfway between a gold sky and a blue one, a plain average is grey. Keep the average's hue and
+// brightness, and give it back as much colour as the two it came from.
+const mixColor = (a: string, b: string, t: number, out: THREE.Color) => {
+  out.set(a); mixTarget.set(b); const want = lerp(strength(out), strength(mixTarget), t); out.lerp(mixTarget, t); const have = strength(out);
+  if (have < 1e-3) return out; const grey = out.r * 0.2126 + out.g * 0.7152 + out.b * 0.0722; const k = Math.min(1.9, Math.max(1, want / have));
+  return out.setRGB(Math.max(0, grey + (out.r - grey) * k), Math.max(0, grey + (out.g - grey) * k), Math.max(0, grey + (out.b - grey) * k));
+};
 
 export function createSky(scene: THREE.Scene) {
   const uniforms = {

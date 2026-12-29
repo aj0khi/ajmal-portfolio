@@ -48,8 +48,8 @@ export const stops: JourneyStop[] = [
   { id: 'chinook', name: 'Chinook Clean', world: 'earth', at: 40, drive: 1, dwell: 0.8, glide: 1.5, framing: left(12, 0.6, 0.5, -6), sky: 0.3 },
   { id: 'hvac', name: 'HVAC Express', world: 'earth', at: 92, drive: 1.2, dwell: 0.8, glide: 1.7, framing: right(19, 4.5, 0.2, 3, 2), sky: 0.7 },
   // Downtown: the road signs with the Calgary Tower behind them, then the Saddledome.
-  { id: 'thread', name: 'The thread', world: 'earth', at: 190, drive: 1.4, dwell: 0.8, glide: 2, framing: { yaw: -0.5, pitch: 0.05, distance: 14, lift: 16, ahead: 60, toward: 37, fov: 54 }, tall: { fov: 64, lift: 15, toward: 42 }, sky: 1.15 },
-  { id: 'soccer', name: 'Soccer Lab', world: 'earth', at: 245, drive: 1.1, dwell: 0.8, glide: 1.6, framing: right(30, 6, 0.3, 14, 26), tall: { lift: 0, ahead: 6, toward: 14, pitch: 0.4 }, sky: 1.5 },
+  { id: 'thread', name: 'The thread', world: 'earth', at: 190, drive: 1.4, dwell: 0.8, glide: 2, framing: { yaw: -0.5, pitch: 0.05, distance: 14, lift: 16, ahead: 60, toward: 37, fov: 54 }, tall: { fov: 64, lift: 15, toward: 42 }, sky: 1.05 },
+  { id: 'soccer', name: 'Soccer Lab', world: 'earth', at: 245, drive: 1.1, dwell: 0.8, glide: 1.6, framing: right(30, 6, 0.3, 14, 26), tall: { lift: 0, ahead: 6, toward: 14, pitch: 0.4 }, sky: 1.8 },
   // Campus: the University of Calgary.
   { id: 'societies', name: 'Societies', world: 'earth', at: 305, drive: 1.2, dwell: 0.8, glide: 1.8, framing: { yaw: 0.22, pitch: 0.14, distance: 23, lift: 4, ahead: 12, toward: -3, fov: 42 }, sky: 1.9 },
   { id: 'waybionic', name: 'WayBionic', world: 'earth', at: 352, drive: 1.1, dwell: 0.8, glide: 1.6, framing: left(24, 4, 0.2, -12), tall: { lift: 1 }, sky: 2.05 },

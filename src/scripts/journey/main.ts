@@ -20,8 +20,9 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   // ACES fades bright colours toward white; put a little of the colour back inside the curve
-  // itself, so every tier gets it without another pass over the screen.
-  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('color = ACESOutputMat * color;', 'color = ACESOutputMat * color;\n\tcolor = max(mix(vec3(dot(color, vec3(0.2126, 0.7152, 0.0722))), color, 1.2), vec3(0.0));');
+  // itself, so every tier gets it without another pass over the screen. Strong colours get more
+  // than near-greys; greens get least, or the lawns shout down everything standing on them.
+  THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace('color = ACESOutputMat * color;', 'color = ACESOutputMat * color;\n\t{ float grey = dot(color, vec3(0.2126, 0.7152, 0.0722)); float full = max(color.r, max(color.g, color.b)); float pure = (full - min(color.r, min(color.g, color.b))) / max(full, 1e-4);\n\tcolor = max(mix(vec3(grey), color, 1.18 + 0.3 * smoothstep(0.08, 0.5, pure) * (1.0 - 0.95 * smoothstep(0.0, 0.35, (color.g - max(color.r, color.b)) / max(full, 1e-4)))), vec3(0.0)); }');
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.12;
   renderer.shadowMap.enabled = true;
@@ -111,7 +112,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     }
     if (settings.post && !post) post = createPost(renderer);
     if (!settings.post && post) { post.dispose(); post = null; }
-    director.meadow.visible = tier > 0;
+    director.meadow.visible = tier > 0 || start.tier > 0;
     root.dataset.quality = tierNames[tier];
     resize();
   };

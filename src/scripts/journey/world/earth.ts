@@ -19,7 +19,7 @@ import { buildSites, placed } from './sites';
 import { createSky } from './sky';
 
 const BOARD = { centre: new THREE.Vector3(0, 0, -340), width: 720, depth: 920 };
-const FIELD = '#7a7448';
+const FIELD = '#8f8a34';
 
 // `still` is prefers-reduced-motion: the river, banners and torch hold still.
 export function createEarth(still: boolean) {
@@ -71,7 +71,8 @@ export function createEarth(still: boolean) {
     const patch = fbm(x * 0.03 + 9, z * 0.03, 3);
     tint.setRGB(0, 0, 0);
     weights.forEach((w, b) => { if (w > 0) tint.add(mix.copy(grass[b]).lerp(dry[b], patch).multiplyScalar(w)); });
-    rockiness[i] = weights[3]; // where the material draws the badlands' rock layers
+    // Where the material draws the badlands' rock layers; the hill over the launch pad has them too.
+    const crag = smoothstep(4, 13, h) * weights[4]; rockiness[i] = Math.min(1, weights[3] + crag); if (crag > 0) tint.lerp(mix.copy(grass[3]).lerp(dry[3], patch), crag);
     tint.lerp(rock, smoothstep(34, 60, h) * (1 - weights[3]));
     tint.lerp(field, smoothstep(0.36, 0.5, Math.max(Math.abs(x - BOARD.centre.x) / BOARD.width, Math.abs(z - BOARD.centre.z) / BOARD.depth)));
     colors.set([tint.r, tint.g, tint.b], i * 3);
@@ -128,9 +129,10 @@ export function createEarth(still: boolean) {
   const dashLength = 3 / road.length; const dashGap = 9 / road.length;
   const dashes: [number, number][] = [];
   for (let t = 0; t < 1; t += dashLength + dashGap) dashes.push([t, Math.min(1, t + dashLength)]);
-  const paint = new THREE.Mesh(ribbon(0.15, 0.06, dashes, 2), wornPaint('#d9cfae'));
+  const paint = new THREE.Mesh(ribbon(0.15, 0.06, dashes, 2), wornPaint('#ffc21a'));
+  const edgePaint = wornPaint('#f4f1ea');
   // Solid edge lines, and gravel shoulders where the road runs on land (not over the bridge).
-  const edgeLines = [-1, 1].map((side) => new THREE.Mesh(ribbon(0.12, 0.055, [[0, 1]], 900, side * (ROAD_WIDTH / 2 - 0.25)), paint.material));
+  const edgeLines = [-1, 1].map((side) => new THREE.Mesh(ribbon(0.12, 0.055, [[0, 1]], 900, side * (ROAD_WIDTH / 2 - 0.25)), edgePaint));
   const onLand: [number, number][] = [[0, road.u(span[0])], [road.u(span[1]), 1]];
   const verge = shoulderMaterial();
   const shoulders = [-1, 1].map((side) => {
@@ -144,7 +146,7 @@ export function createEarth(still: boolean) {
   // The Bow: glacier-green water in its channel, sliding east, under a concrete road bridge,
   // with the Peace Bridge just downstream.
   const flow = picture('surfaces/water-n', false);
-  const water = new THREE.MeshStandardMaterial({ color: '#0f3d3f', roughness: 0.07, metalness: 0, envMapIntensity: 1.15, normalMap: flow, normalScale: new THREE.Vector2(0.42, 0.42) });
+  const water = new THREE.MeshStandardMaterial({ color: '#04646f', roughness: 0.07, metalness: 0, envMapIntensity: 1.15, normalMap: flow, normalScale: new THREE.Vector2(0.42, 0.42) });
   // Two drifting layers of the same ripples, so the pattern never settles into tiles.
   const drift = { value: 0 };
   water.onBeforeCompile = (shader) => {
@@ -155,7 +157,7 @@ export function createEarth(still: boolean) {
         // Pale and silty over the shallows, deep green in the channel, with foam worrying the banks
         // and riffles where the bed comes up.
         float shoal = smoothstep(0.42, 0.98, abs(vShore) + (fbm3(vPool * 0.16) - 0.5) * 0.35);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.27, 0.23), shoal * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.42, 0.40), shoal * 0.8);
         vec2 run = vPool * vec2(0.55, 1.5) - vec2(uDrift * 7.0, 0.0);
         float lace = fbm2(run + fbm3(run * 0.6) * 1.6);
         foam = smoothstep(0.57, 0.7, lace + smoothstep(0.7, 1.0, abs(vShore)) * 0.13 + smoothstep(0.55, 0.75, fbm3(vPool * 0.05 + 3.0)) * 0.09) * 0.75;
@@ -330,6 +332,8 @@ export function createEarth(still: boolean) {
   const last = stops.find((stop) => stop.id === 'launch')!; const lens: THREE.Vector3[] = [];
   const between = (t: number) => ({ yaw: follow.yaw + (last.framing.yaw - follow.yaw) * t, pitch: follow.pitch + (last.framing.pitch - follow.pitch) * t, distance: follow.distance + (last.framing.distance - follow.distance) * t });
   [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map(between).forEach((view) => { for (let m = 500; m <= road.length + last.at + 2; m += 3) { const here = road.frameAt(road.u(m)); const away = Math.cos(view.pitch) * view.distance; lens.push(here.position.clone().addScaledVector(here.forward, -Math.cos(view.yaw) * away).addScaledVector(here.right, Math.sin(view.yaw) * away)); } });
+  // Street trees: fresh green, with a gold or a scarlet one now and then.
+  const crown = (light: number, pick: number) => (pick < 0.1 ? new THREE.Color(1.9, 1.02, 0.1) : pick < 0.17 ? new THREE.Color(1.75, 0.3, 0.12) : new THREE.Color(0.62, 1.0, 0.34)).multiplyScalar(light);
   for (let attempt = 0; attempt < 60000; attempt += 1) {
     const x = BOARD.centre.x + (random() - 0.5) * BOARD.width * 0.92;
     const z = BOARD.centre.z + (random() - 0.5) * BOARD.depth * 0.92;
@@ -359,7 +363,7 @@ export function createEarth(still: boolean) {
     if (blocks(x, z)) continue;
     list.push({
       x, y, z, metres, near: distance < 28, turn: random() * 6.3, size: round ? s * 0.85 : s * 0.9, tall: 0.9 + random() * 0.3,
-      tone: round ? new THREE.Color(0.8 * light, 0.86 * light, 0.62 * light) : new THREE.Color(0.52 * light, 0.66 * light, 0.62 * light)
+      tone: round ? crown(light, random()) : new THREE.Color(0.4 * light, 0.78 * light, 0.5 * light)
     });
   }
   rocks.count = rockCount;
@@ -406,7 +410,7 @@ export function createEarth(still: boolean) {
   const meadow = growGrass(scene, tufts);
   // Wildflowers in drifts: one colour leads each drift, the way they seed themselves.
   {
-    const kinds = ['#f4f1ea', '#f7c62f', '#8f6bdc', '#e8507a', '#4f86e8', '#ff8a3c'].map((c) => new THREE.Color(c)); const blooms: Bloom[] = [];
+    const kinds = ['#ffffff', '#ffd000', '#8a35ff', '#ff1f6b', '#1f6dff', '#ff6a00', '#ff1a12'].map((c) => new THREE.Color(c)); const blooms: Bloom[] = [];
     for (let attempt = 0; attempt < 26000 && blooms.length < 5000; attempt += 1) {
       const m = random() * 520; const side = random() < 0.5 ? -1 : 1; const p = road.beside(m, side * (4.2 + random() ** 1.4 * 17));
       const drift = fbm(p.x * 0.075 + 13, p.z * 0.075 + 5, 3); if (drift < 0.49 && random() < 0.94) continue;
