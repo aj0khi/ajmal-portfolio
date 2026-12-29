@@ -129,7 +129,7 @@ function vanLogo() {
 export function buildSites(scene: THREE.Scene, still: boolean) {
   // Things that keep running wherever the rover is (a lit torch is seen from several stops).
   let peaks: THREE.Group | null = null;
-  let look: (eye: THREE.Vector3) => void = () => undefined;
+  let look: (eye: THREE.Vector3, hour: number) => void = () => undefined;
   const light = { sun: new THREE.Color('#ffd9a6'), at: new THREE.Vector3(0, 1, 0) }; // set from the sky by earth.ts
   const roofs: THREE.Vector3[] = [];
   const always: ((time: number, dt: number, lamps: number) => void)[] = [];
@@ -141,7 +141,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   // ---------- The street ----------
   const windowGlass = new THREE.MeshStandardMaterial({ color: '#0d1016', emissive: '#ffffff', emissiveMap: roomTexture(), emissiveIntensity: 1, roughness: 0.08, metalness: 0.1, envMapIntensity: 1.4 });
   const porchLamp = new THREE.MeshStandardMaterial({ color: '#fff4dc', emissive: '#ffcf8a', emissiveIntensity: 1, roughness: 0.4 });
-  const shrubs: THREE.Vector3[] = [];
+  const shrubs: THREE.Vector3[] = []; const grove: THREE.Vector3[] = [];
   const house = (metres: number, side: number, colour: string, style: Style) => {
     const { group, at } = site(metres, side);
     const built = buildHouse(colour, windowGlass, porchLamp, style);
@@ -408,8 +408,10 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     scene.add(fireworks.object);
     const party = () => { lit = true; tower.light(true); fireworks.show(new THREE.Vector3(tower.group.position.x + 6, 101, tower.group.position.z - 12), still ? 3 : 8, (what) => sound.play(what)); log.did('fireworks'); };
     const cap = hitbox(26, 46, 26, 0, 160, 0);
-    // Past the campus the road turns away from downtown, and the skyline would stand in the lake.
-    look = (eye) => { if (peaks) peaks.visible &&= eye.z < -318 || eye.y > 40; city.group.visible = tower.group.visible = eye.z > -398 || eye.y > 40; };
+    // The board is far smaller than Alberta, so some things only stand where they belong for part of the drive. Each changes while
+    // the camera has its back to it: downtown's core goes at the pitch, or it would crowd the campus gate, and the ten peaks
+    // come up as the camera swings round to leave the arcade, or they would stand in the road.
+    look = (eye, hour) => { const up = eye.y > 40; if (peaks) peaks.visible &&= hour > 2.35 || up; city.group.visible = tower.group.visible = eye.z > -398 || up; city.core.visible = hour < 1.8 || up; };
     tower.group.add(cap);
     hotspots.push({ target: cap, stop: 'thread', label: () => 'Fireworks', lift: 6, act: party });
     interactions.thread = {
@@ -600,6 +602,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const name = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.15), material('#ffffff', { map: signTexture('BlackBox', { board: '#c56a34', ink: '#14161b' }, [1024, 190]), roughness: 0.5 })); name.position.set(3.7, 5.55, -6.86); dock.add(name);
     group.add(mergeStatic(dock), containers([['#b3392b', -10.3, 0, -4.2, 0.05], ['#d6a437', -10.4, 1, -4.0, -0.04], ['#35639b', -13.0, 0, -3.6, 0.1], ['#46795a', 10.4, 0, -4.4, 0]]));
     scene.add(group);
+    // Trees round the back, which is the side the campus gate looks at.
+    group.updateMatrixWorld(true); [[11.2, -9.4], [13.6, -13.2], [11, -17.6], [16.6, -8.6], [16, -17], [8.6, -21], [2.6, -20.6], [-4, -21.6], [-10, -20.4]].forEach(([x, z]) => grove.push(group.localToWorld(new THREE.Vector3(x, 0, z))));
     flats.push({ at, radius: 14 });
   }
   // The arcade: a glass pavilion with three cabinets glowing inside.
@@ -847,11 +851,12 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     roofs,
     flats,
     lakeTrees,
+    grove,
     shrubs,
     interactions,
     train,
     tick(time: number, dt: number) { always.forEach((run) => run(time, dt, dusk)); },
-    look: (eye: THREE.Vector3) => look(eye),
+    look: (eye: THREE.Vector3, hour: number) => look(eye, hour),
     update(lamps: number) {
       dusk = lamps;
       windowGlass.emissiveIntensity = 0.04 + lamps * 1.5;

@@ -210,6 +210,8 @@ export const FAR = { spruce: { width: 5.2, height: 9.4 }, broad: { width: 6, hei
 
 export interface Planting { x: number; y: number; z: number; size: number; tall: number; turn: number; metres: number; near: boolean; tone: THREE.Color }
 
+/** Trees beside the road are full models while the camera is near and pictures of themselves beyond that. Returns what
+ *  swaps them, to be called with the camera's position. */
 export function plantTrees(scene: THREE.Scene, kind: 'spruce' | 'broad', plantings: Planting[]) {
   const shapes = kind === 'spruce' ? [spruceGeometry(5), spruceGeometry(12)] : [broadGeometry(3), broadGeometry(8)];
   const leaf = leafMaterial(kind === 'spruce' ? 'spruce' : 'oak'); const bark = barkMaterial(kind === 'spruce' ? 'pine' : 'oak');
@@ -223,15 +225,12 @@ export function plantTrees(scene: THREE.Scene, kind: 'spruce' | 'broad', plantin
     const list = batches.get(key) ?? []; list.push(p); batches.set(key, list);
   });
   const picture2d = new THREE.PlaneGeometry(FAR[kind].width, FAR[kind].height).translate(0, FAR[kind].height / 2, 0);
-  const far = farMaterial(kind);
+  const far = farMaterial(kind); const swaps: { ball: THREE.Sphere; models: THREE.Object3D[]; pictures: THREE.Object3D }[] = [];
   batches.forEach((list, key) => {
-    if (key.startsWith('far')) {
-      const mesh = new THREE.InstancedMesh(picture2d, far, list.length);
-      list.forEach((p, i) => { mesh.setMatrixAt(i, pose(p)); mesh.setColorAt(i, p.tone); });
-      mesh.computeBoundingSphere();
-      scene.add(mesh);
-      return;
-    }
+    const pictures = new THREE.InstancedMesh(picture2d, far, list.length);
+    list.forEach((p, i) => { pictures.setMatrixAt(i, pose(p)); pictures.setColorAt(i, p.tone); });
+    pictures.computeBoundingSphere(); scene.add(pictures);
+    if (key.startsWith('far')) return;
     const shape = shapes[Number(key.split('/')[1])];
     const crowns = new THREE.InstancedMesh(shape.leaves, leaf, list.length);
     const trunks = new THREE.InstancedMesh(shape.trunk, bark, list.length);
@@ -239,8 +238,9 @@ export function plantTrees(scene: THREE.Scene, kind: 'spruce' | 'broad', plantin
     crowns.castShadow = trunks.castShadow = crowns.receiveShadow = trunks.receiveShadow = true;
     crowns.computeBoundingSphere(); trunks.computeBoundingSphere();
     const first = new THREE.InstancedMesh(shape.leaves, depth, 0); first.instanceMatrix = crowns.instanceMatrix; first.count = list.length; first.boundingSphere = crowns.boundingSphere; first.renderOrder = -2;
-    scene.add(first, crowns, trunks);
+    scene.add(first, crowns, trunks); swaps.push({ ball: crowns.boundingSphere!, models: [first, crowns, trunks], pictures });
   });
+  return (eye: THREE.Vector3) => swaps.forEach(({ ball, models, pictures }) => { const close = ball.center.distanceTo(eye) - ball.radius < 66; models.forEach((model) => { model.visible = close; }); pictures.visible = !close; });
 }
 
 export function plantShrubs(scene: THREE.Scene, spots: THREE.Vector3[]) {

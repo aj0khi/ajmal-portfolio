@@ -10,7 +10,8 @@ import { growFlowers, growGrass, plantShrubs, plantTrees, type Bloom, type Plant
 import { createLife } from './life';
 import { setWind } from './wind';
 import { groundMaterial, roadMaterial, shoulderMaterial, wornPaint } from './ground';
-import { biomes, biomeWeights, createLand, earthRoad, river, ROAD_WIDTH, type Ridge } from './route';
+import { createHorizon } from './horizon';
+import { biomes, biomeWeights, createLand, earthRoad, mesaAt, river, ROAD_WIDTH, type Mesa, type Ridge } from './route';
 import { castConcrete, metricBox, noiseGlsl, noiseMap, picture } from './surfaces';
 import { concrete, groundDetail, sandstone } from './textures';
 import { createAir, createCloudSea } from './air';
@@ -21,7 +22,7 @@ import { buildSites, placed } from './sites';
 import { createSky } from './sky';
 
 const BOARD = { centre: new THREE.Vector3(0, 0, -340), width: 720, depth: 920 };
-const FIELD = '#7c7545';
+const FIELD = '#85884a';
 
 // `still` is prefers-reduced-motion: the river, banners and torch hold still.
 export function createEarth(still: boolean) {
@@ -51,19 +52,26 @@ export function createEarth(still: boolean) {
     return [from - 2, to + 2];
   })();
   const ridge = (metres: number, side: number, radius: number, height: number): Ridge => ({ at: road.beside(metres, side), radius, height });
-  const ridges = [ridge(116, 62, 46, 21), ridge(400, 56, 42, 15), ridge(518, -44, 42, 46), ridge(602, 46, 38, 44), ridge(708, -40, 42, 46)];
-  const land = createLand(flats, ridges, BOARD);
+  const ridges = [ridge(116, 66, 46, 4), ridge(400, 60, 40, 3.5)];
+  // One mesa behind the rover garage, a pair behind the Mars yard, one across from the pad: low enough that each leaves
+  // most of the sky, and from the campus gate they are a red line under the mountains.
+  const mesas: Mesa[] = [
+    { x: -46, z: -494, wide: 34, deep: 27, height: 20, turn: 0.5 }, { x: 54, z: -640, wide: 38, deep: 28, height: 23, turn: -0.35 }, { x: 118, z: -596, wide: 40, deep: 30, height: 27, turn: 0.3 },
+    { x: -78, z: -634, wide: 44, deep: 30, height: 25, turn: 0.2 }, { x: -168, z: -560, wide: 48, deep: 36, height: 30, turn: -0.4 }, { x: 190, z: -486, wide: 46, deep: 36, height: 26, turn: 0.7 }
+  ];
+  const land = createLand(flats, ridges, mesas, BOARD);
 
-  // Terrain: a smooth mesh, about 2.4 m to a cell.
-  const geometry = new THREE.PlaneGeometry(BOARD.width, BOARD.depth, 300, 384);
+  // Terrain: a smooth mesh, about 1.3 m to a cell across the road and 2.3 m along it, coarser toward the sides.
+  const geometry = new THREE.PlaneGeometry(BOARD.width, BOARD.depth, 290, 400);
   geometry.rotateX(-Math.PI / 2);
-  geometry.translate(BOARD.centre.x, 0, BOARD.centre.z);
   const position = geometry.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < position.count; i += 1) { const s = position.getX(i) / (BOARD.width / 2); position.setX(i, (0.55 * s + 0.45 * s ** 3) * (BOARD.width / 2)); }
+  geometry.translate(BOARD.centre.x, 0, BOARD.centre.z);
   const colors = new Float32Array(position.count * 3);
   const rockiness = new Float32Array(position.count);
   const grass = biomes.map((biome) => new THREE.Color(biome.grass));
   const dry = biomes.map((biome) => new THREE.Color(biome.dry));
-  const rock = new THREE.Color('#7b7166'); const field = new THREE.Color(FIELD);
+  const field = new THREE.Color(FIELD);
   const tint = new THREE.Color(); const mix = new THREE.Color();
   for (let i = 0; i < position.count; i += 1) {
     const x = position.getX(i); const z = position.getZ(i);
@@ -74,8 +82,9 @@ export function createEarth(still: boolean) {
     tint.setRGB(0, 0, 0);
     weights.forEach((w, b) => { if (w > 0) tint.add(mix.copy(grass[b]).lerp(dry[b], patch).multiplyScalar(w)); });
     // Where the material draws the badlands' rock layers; the hill over the launch pad has them too.
-    const crag = smoothstep(4, 13, h) * weights[4]; rockiness[i] = Math.min(1, weights[3] + crag); if (crag > 0) tint.lerp(mix.copy(grass[3]).lerp(dry[3], patch), crag);
-    tint.lerp(rock, smoothstep(34, 60, h) * (1 - weights[3]));
+    const tall = Math.max(...mesas.map((mesa) => mesaAt(mesa, x, z))); const crag = smoothstep(0.03, 0.2, tall) * (1 - weights[3]);
+    rockiness[i] = Math.min(1, weights[3] + crag); if (crag > 0) tint.lerp(mix.copy(grass[3]).lerp(dry[3], patch), crag);
+    { const cap = smoothstep(0.93, 0.985, tall); rockiness[i] *= 1 - cap; tint.lerp(mix.copy(grass[4]).lerp(dry[4], patch), cap); } // prairie grass on the flat tops
     tint.lerp(field, smoothstep(0.36, 0.5, Math.max(Math.abs(x - BOARD.centre.x) / BOARD.width, Math.abs(z - BOARD.centre.z) / BOARD.depth)));
     colors.set([tint.r, tint.g, tint.b], i * 3);
   }
@@ -328,15 +337,16 @@ export function createEarth(still: boolean) {
   const sights = stops.filter((stop) => stop.world === 'earth').flatMap((stop) => [stop.framing, { ...stop.framing, ...stop.tall }].flatMap((framing, i) => {
     const here = road.frameAt(road.u(stop.at < 0 ? road.length + stop.at : stop.at)); const away = Math.cos(framing.pitch) * framing.distance * (i ? 1.45 : 1);
     const eye = here.position.clone().addScaledVector(here.forward, -Math.cos(framing.yaw) * away).addScaledVector(here.right, Math.sin(framing.yaw) * away);
-    return [here.position.clone(), here.position.clone().addScaledVector(here.forward, Math.min(30, framing.ahead)).addScaledVector(here.right, Math.max(-12, Math.min(12, framing.toward)))].map((to) => new THREE.Line3(eye, to));
+    return [here.position.clone(), here.position.clone().addScaledVector(here.forward, Math.min(30, framing.ahead)).addScaledVector(here.right, Math.max(-12, Math.min(12, framing.toward))), here.position.clone().addScaledVector(here.forward, framing.ahead).addScaledVector(here.right, framing.toward)].map((to) => new THREE.Line3(eye, to));
   }));
   const nearest = new THREE.Vector3(); const blocks = (x: number, z: number) => sights.some((sight) => { at.set(x, 0, z); sight.closestPointToPoint(at, true, nearest); return nearest.distanceTo(at) < 13 - 9 * Math.min(1, sight.closestPointToPointParameter(at, true) * 1.6); });
   // Nothing stands where the camera rides: behind the rover, or along the way to the launch framing.
   const last = stops.find((stop) => stop.id === 'launch')!; const lens: THREE.Vector3[] = [];
   const between = (t: number) => ({ yaw: follow.yaw + (last.framing.yaw - follow.yaw) * t, pitch: follow.pitch + (last.framing.pitch - follow.pitch) * t, distance: follow.distance + (last.framing.distance - follow.distance) * t });
   [0, 0.15, 0.3, 0.45, 0.6, 0.75, 0.9, 1].map(between).forEach((view) => { for (let m = 500; m <= road.length + last.at + 2; m += 3) { const here = road.frameAt(road.u(m)); const away = Math.cos(view.pitch) * view.distance; lens.push(here.position.clone().addScaledVector(here.forward, -Math.cos(view.yaw) * away).addScaledVector(here.right, Math.sin(view.yaw) * away)); } });
+  const pitchView = road.beside(182, 18); // from the road signs you look across here to the pitch
   // Street trees: fresh green, with a gold or a scarlet one now and then.
-  const crown = (light: number, pick: number) => (pick < 0.1 ? new THREE.Color(1.4, 0.98, 0.3) : pick < 0.14 ? new THREE.Color(1.25, 0.52, 0.24) : new THREE.Color(0.7, 0.86, 0.42)).multiplyScalar(light);
+  const crown = (light: number, pick: number) => (pick < 0.1 ? new THREE.Color(1.4, 0.98, 0.3) : pick < 0.14 ? new THREE.Color(1.25, 0.52, 0.24) : new THREE.Color(0.68, 0.94, 0.38)).multiplyScalar(light);
   for (let attempt = 0; attempt < 60000; attempt += 1) {
     const x = BOARD.centre.x + (random() - 0.5) * BOARD.width * 0.92;
     const z = BOARD.centre.z + (random() - 0.5) * BOARD.depth * 0.92;
@@ -363,14 +373,16 @@ export function createEarth(still: boolean) {
     const list = round ? broad : spruce;
     if (list.length >= LIMIT[round ? 'broad' : 'spruce']) continue;
     const light = 0.75 + random() * 0.4;
-    if (blocks(x, z)) continue;
+    if (blocks(x, z) || Math.hypot(x - pitchView.x, z - pitchView.z) < 15) continue;
     list.push({
       x, y, z, metres, near: distance < 28, turn: random() * 6.3, size: round ? s * 0.85 : s * 0.9, tall: 0.9 + random() * 0.3,
-      tone: round ? crown(light, random()) : new THREE.Color(0.37 * light, 0.48 * light, 0.4 * light)
+      tone: round ? crown(light, random()) : new THREE.Color(0.4 * light, 0.6 * light, 0.42 * light)
     });
   }
+  // Trees set out by hand (sites.ts).
+  sites.grove.filter(({ x, z }) => !blocks(x, z) && sights.every((sight) => Math.hypot(sight.start.x - x, sight.start.z - z) > 16)).forEach(({ x, z }, i) => { const light = 0.8 + random() * 0.35; broad.push({ x, y: land.heightAt(x, z), z, metres: road.nearest(x, z).metres, near: true, turn: i * 1.9, size: 0.95 + random() * 0.4, tall: 0.95 + random() * 0.25, tone: crown(light, i === 3 ? 0.05 : 0.5) }); });
   // The forest at the foot of the ten peaks, set out by lake.ts.
-  sites.lakeTrees.forEach(({ at: where, size, near }, i) => { const light = 0.72 + random() * 0.34; spruce.push({ x: where.x, y: land.heightAt(where.x, where.z), z: where.z, metres: road.nearest(where.x, where.z).metres, near, turn: i * 2.4, size, tall: 1 + random() * 0.35, tone: new THREE.Color(0.33 * light, 0.45 * light, 0.39 * light) }); });
+  sites.lakeTrees.forEach(({ at: where, size, near }, i) => { const light = 0.72 + random() * 0.34; spruce.push({ x: where.x, y: land.heightAt(where.x, where.z), z: where.z, metres: road.nearest(where.x, where.z).metres, near, turn: i * 2.4, size, tall: 1 + random() * 0.35, tone: new THREE.Color(0.36 * light, 0.56 * light, 0.42 * light) }); });
   rocks.count = rockCount;
   // Hoodoos on the open ground of the badlands, in loose families.
   const pillars: { x: number; y: number; z: number; tall: number; turn: number }[] = [];
@@ -378,22 +390,21 @@ export function createEarth(still: boolean) {
     const family = road.beside(535 + random() * 175, (random() < 0.5 ? -1 : 1) * (13 + random() * 46));
     for (let k = 0; k < 4 && pillars.length < 64; k += 1) {
       const x = family.x + (random() - 0.5) * 11; const z = family.z + (random() - 0.5) * 11; const tall = 2.4 + random() ** 1.6 * 6.4;
-      if (road.nearest(x, z).distance < 9.5 || flats.some((flat) => Math.hypot(x - flat.at.x, z - flat.at.z) < flat.radius * 0.95) || pillars.some((p) => Math.hypot(p.x - x, p.z - z) < 1.7) || lens.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 9)) continue;
+      if (road.nearest(x, z).distance < 9.5 || mesas.some((mesa) => { const up = mesaAt(mesa, x, z); return up > 0.04 && up < 0.97; }) || flats.some((flat) => Math.hypot(x - flat.at.x, z - flat.at.z) < flat.radius * 0.95) || pillars.some((p) => Math.hypot(p.x - x, p.z - z) < 1.7) || lens.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 9)) continue;
       if (Math.max(Math.abs(land.heightAt(x + 2, z) - land.heightAt(x - 2, z)), Math.abs(land.heightAt(x, z + 2) - land.heightAt(x, z - 2))) > 2.2 || blocks(x, z)) continue;
       pillars.push({ x, y: land.heightAt(x, z), z, tall, turn: random() * 6.3 });
     }
   }
   plantHoodoos(scene, pillars);
   scene.add(rocks);
-  plantTrees(scene, 'spruce', spruce);
-  plantTrees(scene, 'broad', broad);
+  const woods = [plantTrees(scene, 'spruce', spruce), plantTrees(scene, 'broad', broad)];
   plantShrubs(scene, sites.shrubs);
 
   // Grass blades in a strip on both sides of the road, thinning outward, wherever nothing is
   // built: `built` marks every spot that has something lying or standing on the ground.
   const built = footprint(sitesOnly);
   const tufts: Tuft[] = [];
-  for (let metres = -14; metres < 505; metres += 0.0125) {
+  for (let metres = -14; metres < 522; metres += 0.0125) {
     if (metres > span[0] - 6 && metres < span[1] + 6) continue;
     for (const side of [-1, 1]) {
       const out = 3.05 + random() ** 1.7 * 15;
@@ -415,7 +426,7 @@ export function createEarth(still: boolean) {
   const meadow = growGrass(scene, tufts);
   // Wildflowers in drifts: one colour leads each drift, the way they seed themselves.
   {
-    const kinds = ['#f1efe6', '#efe9d6', '#e2c24e', '#8c7bbd', '#c67d8d', '#7290c4', '#c9794c'].map((c) => new THREE.Color(c)); const blooms: Bloom[] = [];
+    const kinds = ['#fbf8ee', '#f8ebc0', '#f2c93a', '#8b68cc', '#dd6f92', '#5f8cdc', '#e58440'].map((c) => new THREE.Color(c)); const blooms: Bloom[] = [];
     for (let attempt = 0; attempt < 26000 && blooms.length < 6500; attempt += 1) {
       const m = random() * 520; const side = random() < 0.5 ? -1 : 1; const p = road.beside(m, side * (4.2 + random() ** 1.4 * 17));
       const drift = fbm(p.x * 0.075 + 13, p.z * 0.075 + 5, 3); if (drift < 0.49 && random() < 0.94) continue;
@@ -425,51 +436,6 @@ export function createEarth(still: boolean) {
       blooms.push({ x: p.x, y: land.heightAt(p.x, p.z), z: p.z, metres: near.metres, size: 0.8 + random() * 0.75, tone: kind.clone().multiplyScalar(0.75 + random() * 0.35) });
     }
     growFlowers(meadow, blooms);
-  }
-
-  // The Rockies on the western horizon: one ridged range, snow lying where it's high and not too
-  // steep, hazed toward the sky colour so it sits far away.
-  const haze = new THREE.Color();
-  const rangeMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 1, fog: false, envMapIntensity: 0.6 });
-  {
-    const range = new THREE.PlaneGeometry(520, 1500, 110, 320).rotateX(-Math.PI / 2).translate(-860, 0, -400);
-    const points = range.attributes.position as THREE.BufferAttribute;
-    const ridged = (x: number, z: number) => { let sum = 0; let amp = 0.55; let f = 0.0055; let carry = 1; for (let o = 0; o < 6; o += 1) { const n = 1 - Math.abs(fbm(x * f + 31 + o * 7, z * f + 11, 1) * 2 - 1); const v = n * n * amp * carry; sum += v; carry = Math.min(1, n * 1.4); amp *= 0.5; f *= 2.1; } return sum; };
-    for (let i = 0; i < points.count; i += 1) {
-      const x = points.getX(i); const z = points.getZ(i);
-      const across = 1 - Math.abs((x + 880) / 260) ** 2.2;
-      points.setY(i, Math.max(0, across) * (60 + ridged(x, z) * 390) - 24);
-    }
-    range.computeVertexNormals();
-    const normals = range.attributes.normal as THREE.BufferAttribute;
-    const shades = new Float32Array(points.count * 3); const stone = new THREE.Color('#5a606c'); const snow = new THREE.Color('#eef2f8'); const pine = new THREE.Color('#2e3a38'); const shade = new THREE.Color();
-    for (let i = 0; i < points.count; i += 1) {
-      const y = points.getY(i); const n = fbm(points.getX(i) * 0.05, points.getZ(i) * 0.05, 3);
-      shade.copy(pine).lerp(stone, smoothstep(55, 110, y + n * 40)).lerp(snow, smoothstep(120, 185, y + (n - 0.5) * 90) * smoothstep(0.42, 0.7, normals.getY(i) + (n - 0.5) * 0.3));
-      shades.set([shade.r, shade.g, shade.b], i * 3);
-    }
-    range.setAttribute('color', new THREE.BufferAttribute(shades, 3));
-    rangeMaterial.onBeforeCompile = (shader) => {
-      shader.uniforms.uHaze = { value: haze }; shader.uniforms.noiseMap = noiseMap;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vCrag;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCrag = position;');
-      // Crags finer than the mesh: gullies running down the faces, thrust beds across them, and
-      // snow that holds in the hollows and slides off the ribs.
-      shader.fragmentShader = shader.fragmentShader
-        .replace('#include <map_fragment>', `
-          float gully = fbm3(vec2((vCrag.x + vCrag.z) * 0.085, vCrag.y * 0.022) + 3.0); float beds = vnoise(vec2(vCrag.y * 0.1 + fbm3(vCrag.xz * 0.02) * 5.0, vCrag.z * 0.012)); float grain = fbm2(vCrag.xz * 0.1 + vCrag.y * 0.06);
-          float crag = gully * 0.6 + beds * 0.16 + grain * 0.34;
-          float snowy = smoothstep(0.45, 0.8, diffuseColor.b * vColor.b);
-          vec3 undoTint = 1.0 / max(vColor.rgb, vec3(0.05));
-          float holds = smoothstep(0.4, 0.62, crag + (vCrag.y - 150.0) * 0.0024);
-          vec3 face = mix(vec3(0.085, 0.095, 0.12), vec3(0.2, 0.2, 0.215), grain) * (0.75 + beds * 0.5);
-          diffuseColor.rgb = mix(diffuseColor.rgb * (0.7 + crag * 0.6), undoTint * mix(face, vec3(0.86, 0.9, 0.97), holds), smoothstep(70.0, 125.0, vCrag.y + gully * 40.0));`)
-        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-          // The slope of those crags, measured across three metres of mountain: from pixel to pixel it would alias.
-          { float here = cragAt(vCrag); vec3 slope = vec3(cragAt(vCrag + vec3(3.0, 0.0, 0.0)), cragAt(vCrag + vec3(0.0, 3.0, 0.0)), cragAt(vCrag + vec3(0.0, 0.0, 3.0))) - here;
-            vec3 out_ = (vec4(normal, 0.0) * viewMatrix).xyz; slope -= out_ * dot(slope, out_); normal = normalize((viewMatrix * vec4(normalize(out_ - slope * 4.2), 0.0)).xyz); }`)
-        .replace('#include <common>', `#include <common>\nuniform vec3 uHaze; varying vec3 vCrag;\n${noiseGlsl}\nfloat cragAt(vec3 p) { return fbm3(vec2((p.x + p.z) * 0.085, p.y * 0.022) + 3.0) * 0.64 + fbm2(p.xz * 0.1 + p.y * 0.06) * 0.36; }`).replace('#include <opaque_fragment>', 'outgoingLight = mix(outgoingLight, uHaze, 0.3 + 0.28 * (1.0 - smoothstep(0.0, 190.0, vCrag.y)));\n#include <opaque_fragment>');
-    };
-    scene.add(new THREE.Mesh(range, rangeMaterial));
   }
 
   // The cloud deck the rocket punches through. From the ground it's a high, thin layer.
@@ -485,6 +451,7 @@ export function createEarth(still: boolean) {
   scene.add(clouds);
 
   const sky = createSky(scene);
+  createHorizon(scene, { grass: grass[3], dry: dry[3] });
   const glowLight = createGlowLight(scene);
   const distant = placed.map((group) => ({ group, radius: new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere()).radius + 12 }));
   const cloudSea = createCloudSea(scene, pad);
@@ -522,17 +489,16 @@ export function createEarth(still: boolean) {
       glowMaterial.opacity = lamps * 0.55;
       poolMaterial.opacity = lamps * 0.05;
       porch.intensity = lamps * 9;
-      sites.light.sun.copy(sky.sunlight); sites.light.at.copy(sky.sunAt); sites.update(lamps); sites.look(eye);
+      sites.light.sun.copy(sky.sunlight); sites.light.at.copy(sky.sunAt); sites.update(lamps); sites.look(eye, time);
       // From the ground the painted sky has its own clouds; these are for flying through.
       clouds.visible = altitude > 0.015;
       cloudMaterials.forEach((cloud) => { cloud.color.copy(sky.cloudTint); cloud.opacity = 0.92 * smoothstep(0.015, 0.12, altitude); });
       cloudSea(eye, altitude, sky.sunAt, sky.sunlight, sky.horizon, time_);
-      haze.copy(sky.west);
       launch.light(rocketLit);
       air(time_, time, sky.horizon, lamps); life({ hour: time, lamps, stars: sky.stars(), horizon: sky.horizon, sunlight: sky.sunlight, sunAt: sky.sunAt, eye }, altitude);
       tarmac.wet.value = Math.max(0, 1 - time * 1.1);
       lightLamps(focus, lamps, rocketLit);
-      glowLight(focus);
+      glowLight(focus); woods.forEach((swap) => swap(eye));
       // Grass blades are finer than a pixel past about sixty metres.
       meadow.children.forEach((patch) => { const ball = (patch as THREE.InstancedMesh).boundingSphere!; patch.visible = ball.center.distanceTo(eye) < ball.radius + 48; });
       return lamps;

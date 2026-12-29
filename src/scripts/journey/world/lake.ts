@@ -318,5 +318,6 @@ export function tenPeaks(group: THREE.Group, still: boolean): { interaction: Int
   const random = seeded(71); const trees: LakeTree[] = [];
   for (let i = 0; i < 1500 && trees.length < 300; i += 1) { const a = -Math.PI * random(); const k = 1.12 + random() ** 1.5 * 1.7; const x = Math.cos(a) * LONG * k; const z = Math.sin(a) * DEEP * k * 1.25; if (wet(x, z, 0.1) || Math.hypot(x, z) > 56) continue; trees.push({ x, z, size: 0.4 + random() ** 1.4 * 0.42, near: false }); }
   [[-19.5, 13.5, 1.15], [-22.5, 17, 1.35], [-24.5, 11, 0.95], [-17.8, 24.2, 0.8], [18.5, 16.5, 1.05], [21.5, 19.5, 1.3], [25, 13.8, 0.9]].forEach(([x, z, size]) => trees.push({ x, z, size, near: true }));
+  for (let i = 0; i < 26; i += 1) trees.push({ x: -35 - random() * 20, z: -16 + random() * 25, size: 0.6 + random() * 0.55, near: i < 9 }); // and in front of where the wall comes down to the road
   return { interaction, trees, flats: [{ x: 0, z: 0, radius: 33 }, { x: 0, z: -26, radius: 30 }, { x: -24, z: -8, radius: 24 }, { x: 24, z: -8, radius: 24 }, { x: -12, z: 20, radius: 15 }, { x: 11, z: 22, radius: 14 }, { x: -34, z: 12, radius: 18 }], tick: (_time, lamps) => { group.updateWorldMatrix(true, false); turn.value = Math.atan2(group.matrixWorld.elements[8], group.matrixWorld.elements[10]); shelter.cloth.emissiveIntensity = clamp(lamps - 0.35) * 1.1 + burning * 0.12; } };
 }

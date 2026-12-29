@@ -1,177 +1,11 @@
 // Downtown Calgary: a skyline shaped after the city's own (the crescent and steel diagrid of The
 // Bow, Telus Sky's twist, Bankers Hall's two hats, the red granite of Suncor Energy Centre,
 // Eighth Avenue Place's sliced tops, Brookfield Place's rounded corners), at about 0.4 scale and
-// without any names or logos. Every wall is one material: a shader draws the mullions, floor
-// bands and glass from metres along and up the wall, tilts each pane a hair so reflections break
-// up the way real glazing does, and traces a small room behind each lit window.
+// without any names or logos. The walls themselves are in facade.ts.
 import * as THREE from 'three';
 import { seeded, softDot } from '../util';
+import { Builder, crescent, facade, grown, lights, MAX, outward, place, rect, rounded, skins, type Point, type Skin } from './facade';
 import { castConcrete, metricBox, surfaceMaterial } from './surfaces';
-
-type Point = [number, number];
-interface Skin { bay: number; floor: number; mullion: number; spandrel: number; solid: string; glass: string; grid?: number }
-const skins = {
-  bow: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.24, solid: '#a3b3bd', glass: '#5f8aa3', grid: 1 },
-  blue: { bay: 1.5, floor: 1.7, mullion: 0.05, spandrel: 0.2, solid: '#71869a', glass: '#3f6d96' },
-  sky: { bay: 1.9, floor: 1.7, mullion: 0.06, spandrel: 0.12, solid: '#c8d0d2', glass: '#7aa6b0' },
-  granite: { bay: 1.6, floor: 1.7, mullion: 0.03, spandrel: 0.52, solid: '#8b5444', glass: '#5a6d78' },
-  pink: { bay: 1.3, floor: 1.7, mullion: 0.24, spandrel: 0.3, solid: '#bc9e8a', glass: '#6a8e86' },
-  steel: { bay: 1.4, floor: 1.7, mullion: 0.09, spandrel: 0.3, solid: '#98a4ad', glass: '#5c7e99' },
-  sand: { bay: 1.8, floor: 1.8, mullion: 0.2, spandrel: 0.46, solid: '#c3b08c', glass: '#5d7684' },
-  campus: { bay: 1.9, floor: 2.25, mullion: 0.05, spandrel: 0.05, solid: '#e9e9e4', glass: '#a6c8c2', grid: 2 },
-  lab: { bay: 1.75, floor: 4.3, mullion: 0.045, spandrel: 0.04, solid: '#2a2f35', glass: '#7ba6b0' },
-  dark: { bay: 1.5, floor: 1.7, mullion: 0.06, spandrel: 0.34, solid: '#37424f', glass: '#537691' }
-} satisfies Record<string, Skin>;
-
-const MAX = 32;
-const uniforms = {
-  uNight: { value: 0 }, uClock: { value: 0 },
-  uLit: { value: new Array<number>(MAX).fill(0.3) }, // share of rooms with their lights on
-  uRise: { value: new Array<number>(MAX).fill(-1) } // metres up to which every room is lit
-};
-
-function facade() {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0 });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute vec4 aFacade; attribute vec2 aTower; attribute vec3 aGlass;\nvarying vec4 vFacade; varying vec2 vTower; varying vec3 vGlass; varying vec2 vWall; varying vec3 vSpot; varying vec3 vOut;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvFacade = aFacade; vTower = aTower; vGlass = aGlass; vWall = uv; vSpot = (modelMatrix * vec4(position, 1.0)).xyz; vOut = mat3(modelMatrix) * normal;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', /* glsl */ `#include <common>
-        uniform float uNight, uClock; uniform float uLit[${MAX}]; uniform float uRise[${MAX}];
-        varying vec4 vFacade; varying vec2 vTower; varying vec3 vGlass; varying vec2 vWall; varying vec3 vSpot; varying vec3 vOut;
-        float rnd(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-        // 1 inside [a, b], with edges a pixel wide however far away.
-        float band(float x, float a, float b, float w) { return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }
-        float glassy; vec3 roomLight; vec2 paneId;`)
-      .replace('#include <map_fragment>', /* glsl */ `
-        glassy = 0.0; roomLight = vec3(0.0); paneId = vec2(0.0);
-        vec3 wallOut = normalize(vOut);
-        if (vFacade.x > 0.0) {
-          int tower = int(vTower.x + 0.5);
-          vec2 cell = vWall / vFacade.xy;
-          vec2 w = max(fwidth(cell), vec2(1e-4));
-          vec2 id = floor(cell); vec2 f = cell - id;
-          float far = smoothstep(0.35, 1.1, max(w.x, w.y)); // panes smaller than a pixel: use their average
-          float pane = band(f.x, vFacade.z * 0.5, 1.0 - vFacade.z * 0.5, w.x) * band(f.y, vFacade.w, 0.985, w.y);
-          glassy = mix(pane, (1.0 - vFacade.z) * (1.0 - vFacade.w), far);
-          paneId = id;
-          // The diagrid: big steel triangles, six floors tall, over the glass.
-          if (vTower.y > 0.5 && vTower.y < 1.5) {
-            vec2 g = vec2(vWall.x / 10.2, vWall.y / 20.4); vec2 gw = fwidth(g) + 1e-4;
-            float a = abs(fract(g.x + g.y) - 0.5); float b = abs(fract(g.x - g.y) - 0.5); float c = abs(fract(g.y * 2.0) - 0.5);
-            float e = max(gw.x, gw.y);
-            float steel = max(max(1.0 - smoothstep(0.035, 0.035 + e, a), 1.0 - smoothstep(0.035, 0.035 + e, b)), 1.0 - smoothstep(0.012, 0.012 + e, c));
-            glassy *= 1.0 - steel; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.65, 0.67), steel);
-          }
-          float weather = 0.9 + 0.1 * rnd(vec3(id.yy, float(tower)));
-          vec3 seed = vec3(id, float(tower) * 17.0 + 7.0);
-          // Offices light up by the half-floor more than by the pane.
-          float block = rnd(vec3(floor(id.x / 3.0), id.y, seed.z + 3.0)) * 0.65 + rnd(seed) * 0.35;
-          // One office in fourteen: someone comes in, or goes home, every half minute or so.
-          if (rnd(seed + 11.0) < 0.07) block = rnd(vec3(id, floor(uClock / (24.0 + 30.0 * rnd(seed + 3.0)) + rnd(seed + 5.0))));
-          float lit = step(block, uLit[tower] * 0.62 + 0.12) * step(0.02, uLit[tower]);
-          lit = max(lit, step(vWall.y, uRise[tower]));
-          vec3 warm = mix(vec3(1.0, 0.74, 0.44), vec3(0.92, 0.95, 1.0), step(0.72, rnd(seed + 9.0)));
-          float average = lit * 0.42;
-          if (glassy > 0.02 && far < 0.99) {
-            // A room behind the pane: follow the view ray to whichever wall it meets first.
-            vec3 along = normalize(cross(vec3(0.0, 1.0, 0.0), wallOut));
-            vec3 ray = normalize(vSpot - cameraPosition);
-            vec3 r = vec3(dot(ray, along), ray.y, max(0.05, -dot(ray, wallOut)));
-            vec3 room = vec3(vFacade.x * 2.0, vFacade.y, 3.2);
-            vec3 p = vec3(mod(vWall.x, room.x), f.y * room.y, 0.0);
-            vec3 t = vec3(((r.x > 0.0 ? room.x : 0.0) - p.x) / (abs(r.x) < 1e-4 ? 1e-4 : r.x), ((r.y > 0.0 ? room.y : 0.0) - p.y) / (abs(r.y) < 1e-4 ? 1e-4 : r.y), room.z / r.z);
-            float hit = min(t.x, min(t.y, t.z));
-            vec3 q = p + r * hit;
-            float shade = hit == t.z ? 0.55 : hit == t.x ? 0.42 : r.y > 0.0 ? 0.5 + 1.6 * band(q.x / room.x, 0.36, 0.64, 0.04) * band(fract(q.z / 1.6), 0.25, 0.75, 0.08) : 0.2;
-            // Furniture and people, near enough: darker shapes along the floor of the back wall.
-            if (hit == t.z) shade *= 1.0 - 0.6 * step(q.y / room.y, 0.2 + 0.34 * rnd(vec3(floor(q.x * 2.2), id.y, seed.z)));
-            average = mix(shade * (lit * 0.95 + 0.025), average, far);
-          }
-          roomLight = warm * average * glassy * (0.25 + 1.15 * uNight);
-          vec3 pane3 = vGlass * (0.8 + 0.25 * rnd(seed + 4.0));
-          // The campus library's coloured glass: pale, green and blue panes, shuffled.
-          if (vTower.y > 1.5) { float pick = rnd(seed + 5.0); pane3 = pick < 0.52 ? vec3(0.70, 0.81, 0.81) : pick < 0.72 ? vec3(0.34, 0.60, 0.58) : pick < 0.86 ? vec3(0.17, 0.38, 0.56) : pick < 0.95 ? vec3(0.48, 0.66, 0.44) : pick < 0.975 ? vec3(0.86, 0.60, 0.18) : vec3(0.10, 0.20, 0.32); }
-          diffuseColor.rgb = mix(diffuseColor.rgb * weather, pane3, glassy);
-        }`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.06, glassy);')
-      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.78, glassy);')
-      .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
-        if (glassy > 0.5) normal = normalize(normal + (vec3(rnd(vec3(paneId, 1.0)), rnd(vec3(paneId, 2.0)), rnd(vec3(paneId, 3.0))) - 0.5) * 0.035);`)
-      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += roomLight;');
-  };
-  return material;
-}
-
-// Collects every tower's walls and roofs into one mesh.
-class Builder {
-  position: number[] = []; normal: number[] = []; uv: number[] = []; color: number[] = []; skin: number[] = []; tower: number[] = []; glass: number[] = []; index: number[] = [];
-  private solid = new THREE.Color(); private tint = new THREE.Color();
-  use(skin: Skin, id: number) { this.current = skin; this.id = id; this.solid.set(skin.solid); this.tint.set(skin.glass); }
-  current: Skin = skins.blue; id = 0;
-  private vertex(p: number[], n: number[], u: number, v: number, walled: boolean, colour = this.solid) {
-    this.position.push(...p); this.normal.push(...n); this.uv.push(u, v); this.color.push(colour.r, colour.g, colour.b);
-    const s = this.current;
-    this.skin.push(walled ? s.bay : 0, s.floor, s.mullion, s.spandrel); this.tower.push(this.id, s.grid ?? 0); this.glass.push(this.tint.r, this.tint.g, this.tint.b);
-    return this.position.length / 3 - 1;
-  }
-  /** One wall panel between two points on the ground plan; heights may differ at each end. */
-  wall(a: Point, b: Point, a2: Point, b2: Point, low: number, highA: number, highB: number, from = 0, na?: Point, nb?: Point, glazed = true) {
-    const dx = b[0] - a[0]; const dz = b[1] - a[1]; const length = Math.hypot(dx, dz) || 1;
-    // `outward` below lists every plan so that (−dz, dx) points away from the building.
-    const n: Point = [-dz / length, dx / length];
-    const [p, q] = [na ?? n, nb ?? n];
-    const i = this.vertex([a[0], low, a[1]], [p[0], 0, p[1]], from, low, glazed);
-    this.vertex([b[0], low, b[1]], [q[0], 0, q[1]], from + length, low, glazed);
-    this.vertex([a2[0], highA, a2[1]], [p[0], 0, p[1]], from, highA, glazed);
-    this.vertex([b2[0], highB, b2[1]], [q[0], 0, q[1]], from + length, highB, glazed);
-    this.index.push(i, i + 1, i + 2, i + 1, i + 3, i + 2);
-    return from + length;
-  }
-  cap(plan: Point[], height: (p: Point) => number, colour = '#4a4d52') {
-    const shape = plan.map(([x, z]) => new THREE.Vector2(x, z)); const roof = new THREE.Color(colour);
-    const a = plan[0]; const b = plan[Math.floor(plan.length / 3)]; const c = plan[Math.floor((plan.length * 2) / 3)];
-    const n = new THREE.Vector3(b[0] - a[0], height(b) - height(a), b[1] - a[1]).cross(new THREE.Vector3(c[0] - a[0], height(c) - height(a), c[1] - a[1])).normalize();
-    if (n.y < 0) n.negate();
-    const base = this.position.length / 3;
-    plan.forEach((p) => this.vertex([p[0], height(p), p[1]], [n.x, n.y, n.z], p[0], p[1], false, roof));
-    THREE.ShapeUtils.triangulateShape(shape, []).forEach(([i, j, k]) => {
-      const flip = (shape[j].x - shape[i].x) * (shape[k].y - shape[i].y) - (shape[k].x - shape[i].x) * (shape[j].y - shape[i].y) > 0;
-      this.index.push(base + i, base + (flip ? k : j), base + (flip ? j : k));
-    });
-  }
-  /** A whole storey stack: walls round a plan, and a roof. `round` smooths curved plans. */
-  stack(plan: Point[], low: number, high: number | ((p: Point) => number), options: { round?: boolean; roof?: string; glazed?: boolean } = {}) {
-    const top = typeof high === 'number' ? () => high : high;
-    const n = plan.length; let from = 0;
-    const out = (i: number): Point => { const a = plan[(i - 1 + n) % n]; const b = plan[(i + 1) % n]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
-    plan.forEach((a, i) => { const j = (i + 1) % n; const b = plan[j]; from = this.wall(a, b, a, b, low, top(a), top(b), from, options.round ? out(i) : undefined, options.round ? out(j) : undefined, options.glazed ?? true); });
-    this.cap(plan, top, options.roof);
-  }
-  mesh(material: THREE.Material) {
-    const geometry = new THREE.BufferGeometry();
-    ([['position', this.position, 3], ['normal', this.normal, 3], ['uv', this.uv, 2], ['color', this.color, 3], ['aFacade', this.skin, 4], ['aTower', this.tower, 2], ['aGlass', this.glass, 3]] as [string, number[], number][])
-      .forEach(([name, list, size]) => geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, size)));
-    geometry.setIndex(this.index);
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.castShadow = mesh.receiveShadow = true;
-    return mesh;
-  }
-}
-
-// Ground plans, anticlockwise from above, turned and moved into place.
-const place = (plan: Point[], x: number, z: number, turn: number): Point[] => plan.map(([a, b]) => [x + a * Math.cos(turn) + b * Math.sin(turn), z - a * Math.sin(turn) + b * Math.cos(turn)]);
-const rect = (w: number, d: number): Point[] => [[-w / 2, d / 2], [-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2]].reverse() as Point[];
-const rounded = (w: number, d: number, r: number, steps = 7): Point[] => ([[w / 2 - r, d / 2 - r, 0], [-w / 2 + r, d / 2 - r, 1], [-w / 2 + r, -d / 2 + r, 2], [w / 2 - r, -d / 2 + r, 3]] as const)
-  .flatMap(([x, z, q]) => Array.from({ length: steps + 1 }, (_, i): Point => { const a = (q + i / steps) * Math.PI / 2; return [x + Math.cos(a) * r, z + Math.sin(a) * r]; })).reverse();
-const crescent = (radius: number, arc: number, thick: number, steps = 26): Point[] => {
-  const at = (r: number, i: number): Point => { const a = -arc / 2 + (i / steps) * arc; return [Math.sin(a) * r, -Math.cos(a) * r + radius - thick / 2]; };
-  return [...Array.from({ length: steps + 1 }, (_, i) => at(radius, i)), ...Array.from({ length: steps + 1 }, (_, i) => at(radius - thick, steps - i))].reverse();
-};
-// Whichever way a plan was listed, make it run so its walls face outward.
-const outward = (plan: Point[]) => { let area = 0; plan.forEach(([x, z], i) => { const [x2, z2] = plan[(i + 1) % plan.length]; area += x * z2 - x2 * z; }); return area > 0 ? [...plan].reverse() : plan; };
 
 export interface CityTower { name: string; x: number; z: number; height: number; radius: number; id: number }
 
@@ -179,7 +13,7 @@ export interface CityTower { name: string; x: number; z: number; height: number;
 export function campusLibrary() {
   const build = new Builder(); const group = new THREE.Group();
   build.use(skins.campus, MAX - 1);
-  uniforms.uLit.value[MAX - 1] = 0.5;
+  lights.uLit.value[MAX - 1] = 0.5;
   build.stack(outward(rect(24, 20)), 0, 4.4, { roof: '#d9d8d2' });
   build.stack(outward(rect(27, 23)), 4.5, 20, { roof: '#d9d8d2' });
   build.cap(outward(rect(27, 23)), () => 4.5, '#cfcdc6');
@@ -195,7 +29,7 @@ export function campusLibrary() {
 export function roboticsLab(sign: THREE.Texture) {
   const group = new THREE.Group(); const build = new Builder();
   build.use(skins.lab, MAX - 2);
-  uniforms.uLit.value[MAX - 2] = 1.2; // someone is always in the workshop
+  lights.uLit.value[MAX - 2] = 1.2; // someone is always in the workshop
   const at = (w: number, d: number, x: number, z: number) => outward(rect(w, d)).map(([a, b]): Point => [a + x, b + z]);
   build.stack(at(22.4, 12.6, 0, -7), 0, 4.3, { roof: '#5a5d61' });
   // The clerestory: a strip of glass between the upper floor and its roof.
@@ -236,82 +70,122 @@ export function roboticsLab(sign: THREE.Texture) {
   return group;
 }
 
+// The towers that would stand beside the campus road. They're left out from there on (sites.ts).
+const isCore = (x: number, z: number) => x > 40 && x < 110 && z < -320 && z > -385 && !(x > 100 && z > -340);
+
 export function buildCity(still: boolean) {
-  const group = new THREE.Group();
-  const build = new Builder();
+  const group = new THREE.Group(); const core = new THREE.Group(); group.add(core);
+  const parts = { west: new Builder(), river: new Builder(), east: new Builder(), core: new Builder() }; let build = parts.east; // drawn apart, so a view pays only for the ones in it
   const towers: CityTower[] = [];
   const random = seeded(88);
-  const plant: THREE.BufferGeometry[] = [];
   const beacons: THREE.Vector3[] = [];
   const grounds: { x: number; z: number; w: number; d: number; turn: number }[] = [];
-  const tower = (name: string, skin: Skin, x: number, z: number, height: number, radius: number, make: (put: (plan: Point[], turn?: number) => Point[]) => void, turn = 0) => {
-    build.use(skin, towers.length);
+  type Put = (plan: Point[], turn?: number) => Point[];
+  const tower = (name: string, skin: Skin, x: number, z: number, height: number, radius: number, make: (put: Put, turn: number) => void, turn = 0) => {
+    build = isCore(x, z) ? parts.core : x < 0 ? parts.west : z > -200 ? parts.river : parts.east; build.use(skin, towers.length);
     towers.push({ name, x, z, height, radius, id: towers.length });
-    make((plan, more = 0) => outward(place(plan, x, z, turn + more)));
+    make((plan, more = 0) => outward(place(plan, x, z, turn + more)), turn);
     grounds.push({ x, z, w: radius * 2.1, d: radius * 2.1, turn });
     if (height > 60) beacons.push(new THREE.Vector3(x, height + 2.5, z));
   };
-  const crate = (x: number, y: number, z: number, w: number, h: number, d: number, turn = 0) => plant.push(new THREE.BoxGeometry(w, h, d).rotateY(turn).translate(x, y + h / 2, z));
 
+  // ---------- What goes on every kind of tower ----------
+  const LOUVRE = '#9aa3a8'; const PLANT = '#c3c8ca'; const DARK = '#5b6369';
+  /** Plant behind a louvred screen, cooling towers, a window-cleaners' crane reaching over the edge, a mast. */
+  const rooftop = (x: number, z: number, y: number, w: number, d: number, turn: number, kit: { crane?: boolean; mast?: number; pad?: boolean } = {}) => {
+    const t = build.trim; const at = (u: number, v: number): Point => place([[u, v]], x, z, turn)[0]; const front = place([[0, 1]], 0, 0, turn)[0];
+    const screen = outward(place(rect(w * 0.56, d * 0.56), x, z, turn)); t.prism(screen, y, y + 3.1, LOUVRE, DARK); for (let k = 0; k < 5; k += 1) t.ring(screen, y + 0.5 + k * 0.58, 0.09, 0.16, '#b3bbbf');
+    [[-0.16, -0.12], [0.06, -0.12], [0.06, 0.12]].forEach(([u, v]) => { const [px, pz] = at(u * w, v * d); t.box(px, y + 3.1, pz, 2.1, 1.15, 1.8, PLANT, front); t.drum(px, y + 4.25, pz, 0.72, 0.42, DARK, 10); });
+    [[0.38, -0.36], [-0.38, 0.35], [-0.36, -0.38]].forEach(([u, v], i) => { const [px, pz] = at(u * w, v * d); t.box(px, y, pz, 1.2 + random(), 0.9 + random() * 0.9, 1.1 + random(), i ? PLANT : LOUVRE, front); });
+    const [lx, lz] = at(-w * 0.17, d * 0.13); t.box(lx, y + 3.1, lz, 3, 2.2, 2.6, '#aeb5b8', front);
+    if (kit.crane) { const [cx, cz] = at(w * 0.36, d * 0.3); const [ex, ez] = at(w * 0.5 + 2.4, d * 0.42); const [bx, bz] = at(w * 0.24, d * 0.2); t.drum(cx, y, cz, 0.55, 1.5, '#d9a63a', 10); t.bar([bx, y + 2.3, bz], [ex, y + 4.6, ez], 0.3, '#e2b04a'); t.bar([ex, y + 4.6, ez], [ex, y - 7, ez], 0.06, '#3a3f43', [1, 0, 0]); t.box(ex, y - 8.1, ez, 2.6, 1.1, 0.8, '#d7dadc', front, true); }
+    if (kit.mast) { const [mx, mz] = at(-w * 0.17, d * 0.13); t.drum(mx, y + 5.3, mz, 0.16, kit.mast, '#e4e6e7', 6, 0.35); [0.45, 0.7].forEach((k) => t.drum(mx, y + 5.3 + kit.mast! * k, mz, 0.3, 0.5, '#c4482f', 6)); }
+    if (kit.pad) { t.drum(x, y + 5.4, z, 5, 0.3, '#59626a', 24); t.drum(x, y + 5.72, z, 3.3, 0.03, '#e9e6da', 24); t.drum(x, y + 5.76, z, 2.8, 0.03, '#59626a', 24); }
+  };
+  /** The street: glass lobbies behind a row of columns, a canopy at the door, and a floor or two over them. */
+  const podium = (put: Put, turn: number, w: number, d: number, top: number, coping: string) => {
+    const t = build.trim; const foot = put(rect(w, d)); build.stack(put(rect(w - 2.6, d - 2.6)), 0, 3.4, { plain: true });
+    foot.forEach((a, i) => { const b = foot[(i + 1) % 4]; const long = Math.hypot(b[0] - a[0], b[1] - a[1]); const n = Math.max(2, Math.round(long / 4)); for (let k = 0; k < n; k += 1) { const f = k / n; const cx = a[0] + (b[0] - a[0]) * f; const cz = a[1] + (b[1] - a[1]) * f; t.box(cx + (towersAt().x - cx) * 0.035, 0, cz + (towersAt().z - cz) * 0.035, 0.62, 3.4, 0.62, coping, place([[0, 1]], 0, 0, turn)[0]); } });
+    t.ring(foot, 3.62, 0.24, 0.5, coping); t.prism(foot, 3.38, 3.9, coping); build.stack(foot, 3.9, top, { roof: '#5b6064' });
+    const { x, z } = towersAt(); const [dx, dz] = place([[0, d / 2 + 1.2]], x, z, turn)[0]; t.box(dx, 2.7, dz, 6, 0.22, 2.8, '#e6e2d8', place([[0, 1]], 0, 0, turn)[0], true);
+  };
+  const towersAt = () => towers[towers.length - 1];
+  /** Balconies up the middle bays of two walls. */
+  const balconies = (plan: Point[], low: number, high: number, sides: number[]) => {
+    const skin = build.current; const every = skin.pier![0]; sides.forEach((i) => { const a = plan[i]; const b = plan[(i + 1) % plan.length]; const long = Math.hypot(b[0] - a[0], b[1] - a[1]); const bays = Math.max(1, Math.round(long / every)); const wide = long / bays; const n: Point = [-(b[1] - a[1]) / long, (b[0] - a[0]) / long];
+      for (let k = bays > 2 ? 1 : 0; k < (bays > 2 ? bays - 1 : bays); k += 1) { const f = (k + 0.5) / bays; const x = a[0] + (b[0] - a[0]) * f; const z = a[1] + (b[1] - a[1]) * f; for (let y = low + skin.floor * 2; y < high - skin.floor; y += skin.floor) { build.trim.box(x + n[0] * 0.62, y - 0.07, z + n[1] * 0.62, wide - 0.95, 0.14, 1.24, '#eee3cd', n, true); build.trim.box(x + n[0] * 1.2, y + 0.07, z + n[1] * 1.2, wide - 0.95, 0.66, 0.05, '#a9c3cf', n, false, false); } } });
+  };
+  /** Capping stones along a sloping top. */
+  const coping = (plan: Point[], top: (p: Point) => number, colour: string) => plan.forEach((a, i) => { const b = plan[(i + 1) % plan.length]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); build.trim.bar([a[0], top(a) + 0.2, a[1]], [b[0], top(b) + 0.2, b[1]], 0.62, colour, [-(b[1] - a[1]) / l, 0, (b[0] - a[0]) / l]); });
+  /** Steel triangles, six floors tall, wrapped round a plan. */
+  const diagrid = (plan: Point[], high: number, across: number, up: number, colour: string) => {
+    const n = plan.length; const long = plan.map((a, i) => Math.hypot(plan[(i + 1) % n][0] - a[0], plan[(i + 1) % n][1] - a[1])); const around = long.reduce((sum, l) => sum + l, 0); const modules = Math.round(around / across);
+    const out = (i: number): Point => { const a = plan[(i - 1 + n) % n]; const b = plan[(i + 1) % n]; const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [-(b[1] - a[1]) / l, (b[0] - a[0]) / l]; };
+    const at = (s: number) => { let left = (((s / modules) % 1) + 1) % 1 * around; let i = 0; while (left > long[i] && i < n - 1) { left -= long[i]; i += 1; } const j = (i + 1) % n; const t = left / long[i]; const [p, q] = [out(i), out(j)]; const nx = p[0] + (q[0] - p[0]) * t; const nz = p[1] + (q[1] - p[1]) * t; const l = Math.hypot(nx, nz) || 1; return { x: plan[i][0] + (plan[j][0] - plan[i][0]) * t, z: plan[i][1] + (plan[j][1] - plan[i][1]) * t, nx: nx / l, nz: nz / l }; };
+    for (let k = 0; k < modules; k += 1) for (let j = 0; j * up < high; j += 1) [1, -1].forEach((way) => { let last: [number, number, number] | null = null; for (let q = 0; q <= 5; q += 1) { const f = Math.min(q / 5, (high - j * up) / up); const p = at(k + (way > 0 ? f : 1 - f)); const here: [number, number, number] = [p.x + p.nx * 0.14, (j + f) * up, p.z + p.nz * 0.14]; if (last && here[1] > last[1] + 0.01) build.trim.bar(last, here, 0.4, colour, [p.nx, 0, p.nz]); last = here; } });
+    for (let y = up / 2; y < high; y += up / 2) build.trim.ring(plan, y, 0.2, 0.3, colour);
+  };
+
+  // ---------- The ones Calgary would recognise ----------
   // The crescent: glass on a steel diagrid, its hollow side to the south-west sun.
-  tower('The crescent tower', skins.bow, 124, -304, 95, 17, (put) => { build.stack(put(crescent(19, 2.0, 11)), 0, 95, { round: true, roof: '#5d6368' }); }, 0.75);
-  // Rounded corners, very slightly tapered, the tallest.
-  tower('The rounded tower', skins.blue, 142, -338, 102, 14, (put) => { build.stack(put(rounded(24, 22, 6)), 0, 74, { round: true }); build.stack(put(rounded(22.6, 20.6, 5.6)), 74, 102, { round: true }); }, 0.3);
-  // The twist: each few floors turned and shaved a little from the last.
+  tower('The crescent tower', skins.bow, 124, -304, 95, 17, (put) => {
+    const plan = put(crescent(19, 2.0, 11)); build.stack(plan, 0, 95.2, { round: true, roof: '#6a7278' }); diagrid(plan, 95.2, 10.2, 20.4, '#e4eaed');
+    const screen = grown(plan, -1.8); build.trim.prism(screen, 95, 98.4, '#a4adb2', DARK); for (let k = 0; k < 4; k += 1) build.trim.ring(screen, 95.9 + k * 0.7, 0.08, 0.16, '#c2cace');
+  }, 0.75);
+  // Rounded corners, very slightly tapered, the tallest, with an open crown.
+  tower('The rounded tower', skins.blue, 142, -338, 102, 14, (put) => {
+    build.stack(put(rounded(24, 22, 6)), 0, 74.8, { round: true }); const upper = put(rounded(22.4, 20.4, 5.6)); build.stack(upper, 74.8, 102, { round: true });
+    const crown = grown(upper, -0.9); build.trim.ring(crown, 107.4, 0.1, 0.5, '#dfe6eb'); build.trim.ring(crown, 104.9, 0.05, 0.24, '#dfe6eb'); crown.forEach(([x, z], i) => { if (i % 2 === 0) build.trim.box(x, 102, z, 0.3, 5.5, 0.3, '#dfe6eb'); });
+    for (let i = 0; i < 4; i += 1) { const a = crown[(i * 8 + 7) % crown.length]; const b = crown[(i * 8 + 8) % crown.length]; for (let k = 1; k < 6; k += 1) build.trim.box(a[0] + ((b[0] - a[0]) * k) / 6, 102, a[1] + ((b[1] - a[1]) * k) / 6, 0.22, 5.5, 0.22, '#dfe6eb'); }
+    rooftop(142, -338, 102.1, 16, 15, 0.3, {});
+  }, 0.3);
+  // The twist: each few floors turned and shaved a little from the last, with a pale slab edge at every turn.
   tower('The twisting tower', skins.sky, 107, -326, 90, 12, (put) => {
     const steps = 26;
     for (let i = 0; i < steps; i += 1) {
-      const t = i / steps; const size = 19 - t * t * 7;
-      build.stack(put(rect(size, size * (0.98 - t * 0.12)), t * 0.62), (i * 90) / steps, ((i + 1) * 90) / steps, { roof: '#8d959a' });
+      const t = i / steps; const size = 19 - t * t * 7; const plan = put(rect(size, size * (0.98 - t * 0.12)), t * 0.62);
+      build.stack(plan, i * 3.4, (i + 1) * 3.4, { roof: '#9aa3a8', plain: true }); build.trim.ring(plan, (i + 1) * 3.4, 0.2, 0.26, '#eef2f3');
     }
+    const cap = put(rect(8, 7), 0.62); build.trim.prism(cap, 88.4, 91.4, '#c7ced1', DARK); build.trim.drum(107, 91.4, -326, 0.15, 6, '#e4e6e7', 6, 0.35);
   }, 0.2);
   // Red granite, two blocks of different heights with sliced tops.
   tower('The granite tower', skins.granite, 53, -324, 82, 13, (put) => {
-    build.stack(put([[-9, 9], [9, 9], [9, -5], [5, -9], [-9, -9]]), 0, ([x]) => 82 - Math.max(0, (x - 49) * 0.55));
+    const plan = put([[-9, 9], [9, 9], [9, -5], [5, -9], [-9, -9]]); const top = ([x]: Point) => 82 - Math.max(0, (x - 49) * 0.55); build.stack(plan, 0, top, { roof: '#6f5148' }); coping(plan, top, '#a06c5c');
+    const foot = grown(plan, 1.4); build.trim.ring(foot, 5.1, 0.2, 0.7, '#a06c5c'); build.stack(foot, 0, 5.1, { roof: '#7d574b' });
   }, 0.1);
-  tower('The small granite tower', skins.granite, 62, -341, 46, 11, (put) => { build.stack(put([[-7, 7], [7, 7], [7, -7], [-7, -7]]), 0, ([x]) => 46 - Math.max(0, (64 - x) * 0.5)); }, 0.1);
+  tower('The small granite tower', skins.granite, 62, -341, 46, 11, (put) => { const plan = put(rect(14, 14)); const top = ([x]: Point) => 46 - Math.max(0, (64 - x) * 0.5); build.stack(plan, 0, top, { roof: '#6f5148' }); coping(plan, top, '#a06c5c'); }, 0.1);
   // The twins, one gold hat and one silver.
   const hats: { x: number; z: number; y: number; gold: boolean }[] = [];
   [[60, -356, true], [79, -372, false]].forEach(([x, z, gold]) => tower(gold ? 'The gold-hatted twin' : 'The silver-hatted twin', skins.pink, x as number, z as number, 77, 12, (put) => {
-    build.stack(put([[-8, 10], [8, 10], [10, 8], [10, -8], [8, -10], [-8, -10], [-10, -8], [-10, 8]]), 0, 66);
-    build.stack(put([[-6, 8], [6, 8], [8, 6], [8, -6], [6, -8], [-6, -8], [-8, -6], [-8, 6]]), 66, 77);
+    build.stack(put([[-8, 10], [8, 10], [10, 8], [10, -8], [8, -10], [-8, -10], [-10, -8], [-10, 8]]), 0, 66.3);
+    build.stack(put([[-6, 8], [6, 8], [8, 6], [8, -6], [6, -8], [-6, -8], [-8, -6], [-8, 6]]), 66.3, 76.5);
     hats.push({ x: x as number, z: z as number, y: 77, gold: gold as boolean });
+    build.trim.drum(x as number, 85.2, z as number, 0.13, 6.5, '#e8e3d6', 6, 0.4);
   }, 0.5));
-  // Two glass prisms cut on a slant.
-  tower('The sliced tower', skins.steel, 152, -312, 86, 13, (put) => { build.stack(put(rect(20, 18)), 0, ([x, z]) => 80 + (x - 152) * 0.55 + (z + 312) * 0.25); }, 0.35);
-  tower('The lower sliced tower', skins.steel, 126, -362, 68, 12, (put) => { build.stack(put(rect(18, 17)), 0, ([x, z]) => 63 - (x - 126) * 0.55 + (z + 362) * 0.25); }, 0.35);
-  // Everyone else: plain office slabs and apartment blocks, some on podiums, some stepped.
+  // Two glass prisms cut on a slant, their fins running on past the roof.
+  tower('The sliced tower', skins.steel, 152, -312, 86, 13, (put) => { const plan = put(rect(20, 18)); const top = ([x, z]: Point) => 80 + (x - 152) * 0.55 + (z + 312) * 0.25; build.stack(plan, 0, top); coping(plan, top, '#dde4e8'); }, 0.35);
+  tower('The lower sliced tower', skins.steel, 126, -362, 68, 12, (put) => { const plan = put(rect(18, 17)); const top = ([x, z]: Point) => 63 - (x - 126) * 0.55 + (z + 362) * 0.25; build.stack(plan, 0, top); coping(plan, top, '#dde4e8'); }, 0.35);
+  // ---------- Everyone else: office slabs and apartment blocks, some of them stepped ----------
   const plain: [number, number, number, number, number, keyof typeof skins, number][] = [
     [-74, -206, 58, 18, 16, 'dark', 0.1], [-98, -186, 44, 20, 15, 'sand', 0.25], [-92, -244, 74, 17, 17, 'blue', 0.1], [-122, -216, 88, 19, 18, 'steel', 0.3],
     [-126, -262, 60, 22, 15, 'granite', 0.15], [-72, -282, 40, 16, 15, 'sand', 0.2], [-150, -240, 66, 18, 18, 'dark', 0.4], [44, -166, 36, 16, 14, 'sand', 0.12],
     [66, -160, 52, 16, 16, 'dark', 0.12], [92, -156, 42, 20, 14, 'steel', 0.2], [176, -304, 58, 18, 16, 'dark', 0.2], [166, -334, 74, 17, 18, 'blue', 0.3],
     [104, -378, 56, 20, 16, 'sand', 0.2], [148, -384, 48, 18, 15, 'dark', 0.35], [164, -360, 62, 16, 17, 'steel', 0.1]
   ];
-  plain.forEach(([x, z, height, w, d, skin, turn]) => tower(height > 50 ? 'An office tower' : 'An apartment block', skins[skin], x, z, height, Math.max(w, d) * 0.62, (put) => {
-    const stepped = random() < 0.5; const waist = height * (0.55 + random() * 0.25);
-    build.stack(put(rect(w + 4, d + 4)), 0, 6.8, { roof: '#55585c' });
-    build.stack(put(rect(w, d)), 6.8, stepped ? waist : height);
-    if (stepped) build.stack(put(rect(w * 0.76, d * 0.82)), waist, height);
-    const s = stepped ? 0.72 : 1;
-    crate(x, height, z, w * 0.42 * s, 2.6, d * 0.36 * s, turn);
-    for (let k = 0; k < 4; k += 1) crate(x + (random() - 0.5) * w * 0.62 * s, height, z + (random() - 0.5) * d * 0.6 * s, 1.1 + random(), 0.8 + random() * 0.6, 1.1 + random(), turn);
+  plain.forEach(([x, z, height, w, d, skin, turn], i) => tower(skin === 'sand' ? 'An apartment block' : 'An office tower', skins[skin], x, z, height, Math.max(w, d) * 0.62, (put) => {
+    const { floor, ledge } = skins[skin] as Skin; const stepped = random() < 0.5; const base = 7.3; const floors = Math.round((height - base) / floor); const waist = base + Math.round(floors * (0.55 + random() * 0.25)) * floor; const top = base + floors * floor;
+    podium(put, turn, w + 4, d + 4, base, ledge![2]);
+    const shaft = put(rect(w, d)); const upper = put(rect(w * 0.76, d * 0.82)); build.stack(shaft, base, stepped ? waist : top); if (stepped) build.stack(upper, waist, top);
+    if (skin === 'sand') { balconies(shaft, base, stepped ? waist : top, [0, 2]); if (stepped) balconies(upper, waist, top, [0]); }
+    rooftop(x, z, top + 0.1, stepped ? w * 0.76 : w, stepped ? d * 0.82 : d, turn, { crane: i % 3 === 0 && skin !== 'sand', mast: height > 58 && i % 2 === 1 ? 8 + random() * 5 : undefined, pad: i === 10 });
   }, turn));
 
-  const walls = build.mesh(facade());
-  group.add(walls);
-
-  // Rooftop plant, parapet lines and the twins' hats.
-  const metal = new THREE.MeshStandardMaterial({ color: '#868b90', metalness: 0.4, roughness: 0.55 });
-  const crates = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), metal, plant.length);
-  const box = new THREE.Box3(); const size = new THREE.Vector3(); const centre = new THREE.Vector3(); const matrix = new THREE.Matrix4();
-  plant.forEach((geometry, i) => { geometry.computeBoundingBox(); box.copy(geometry.boundingBox!); box.getSize(size); box.getCenter(centre); crates.setMatrixAt(i, matrix.makeScale(size.x, size.y, size.z).setPosition(centre)); geometry.dispose(); });
-  crates.castShadow = true;
-  group.add(crates);
+  const skinned = facade(); Object.values(parts).forEach((part) => (part === parts.core ? core : group).add(part.mesh(skinned), part.trim.mesh()));
   hats.forEach(({ x, z, y, gold }) => {
-    const hat = new THREE.Mesh(new THREE.LatheGeometry([[9.2, 0], [9.2, 0.7], [7.4, 1], [7, 3.4], [5.6, 6], [3.2, 7.8], [0, 8.4]].map(([r, h]) => new THREE.Vector2(r, h)), 8, Math.PI / 8 + 0.5), new THREE.MeshStandardMaterial({ color: gold ? '#c08f3c' : '#b9c0c6', metalness: 0.85, roughness: 0.34, flatShading: true }));
+    const hat = new THREE.Mesh(new THREE.LatheGeometry([[9.2, 0], [9.2, 0.7], [7.4, 1], [7, 3.4], [5.6, 6], [3.2, 7.8], [0, 8.4]].map(([r, h]) => new THREE.Vector2(r, h)), 8, Math.PI / 8 + 0.5), new THREE.MeshStandardMaterial({ color: gold ? '#d6a243' : '#c4ccd3', metalness: 0.8, roughness: 0.34, flatShading: true }));
     hat.position.set(x, y, z);
     hat.castShadow = true;
-    group.add(hat);
+    core.add(hat);
   });
   // Paved plazas.
   const paving = surfaceMaterial('concrete', { color: '#a8a59d' });
@@ -330,9 +204,10 @@ export function buildCity(still: boolean) {
   const on = towers.map(() => false);
   const rise = towers.map(() => -1);
   const base = towers.map((_, i) => 0.14 + ((i * 7) % 5) * 0.05);
-  base.forEach((share, i) => { uniforms.uLit.value[i] = share; });
+  base.forEach((share, i) => { lights.uLit.value[i] = share; });
   return {
     group,
+    core,
     towers,
     /** Send a tower's lights up floor by floor, or back down. Returns whether it's now on. */
     toggle(id: number) { on[id] = !on[id]; if (on[id]) rise[id] = Math.max(0, rise[id]); return on[id]; },
@@ -340,11 +215,11 @@ export function buildCity(still: boolean) {
     /** All of them, rippling out from the middle. */
     everything(state: boolean) { towers.forEach((_, i) => { on[i] = state; if (state) rise[i] = Math.max(0, rise[i]); }); },
     update(time: number, dt: number, lamps: number) {
-      uniforms.uNight.value = lamps; if (!still) uniforms.uClock.value = time % 7200;
+      lights.uNight.value = lamps; if (!still) lights.uClock.value = time % 7200;
       red.opacity = still ? 0.6 : (0.25 + 0.75 * Math.max(0, Math.sin(time * 2)) ** 3) * (0.3 + 0.7 * lamps);
       towers.forEach(({ height }, i) => {
         rise[i] = on[i] ? Math.min(height + 4, rise[i] + dt * height * 0.55) : Math.max(-1, rise[i] - dt * height * 1.1);
-        uniforms.uRise.value[i] = rise[i];
+        lights.uRise.value[i] = rise[i];
       });
     }
   };

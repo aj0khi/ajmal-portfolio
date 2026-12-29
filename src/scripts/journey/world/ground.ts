@@ -51,7 +51,7 @@ export function groundMaterial() {
         float light = dot(turf, vec3(0.3, 0.59, 0.11)) / 0.085;
         lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.36) * broad;
         // The same clumps and dry patches the blades take their colour from (foliage.ts), so a field reads as one.
-        { float straw = smoothstep(0.45, 0.95, textureLod(noiseMap, vGround.xz * 0.0043, 0.0).r * 0.6 + textureLod(noiseMap, vGround.xz * 0.00036 + 0.31, 0.0).r * 0.5); vec3 tinted = lawn * vColor.rgb; lawn = mix(lawn, tinted.g * vec3(1.18, 0.96, 0.46) / max(vColor.rgb, vec3(0.05)), straw * 0.5); }
+        { float straw = smoothstep(0.45, 0.95, textureLod(noiseMap, vGround.xz * 0.0043, 0.0).r * 0.6 + textureLod(noiseMap, vGround.xz * 0.00036 + 0.31, 0.0).r * 0.5); vec3 tinted = lawn * vColor.rgb; lawn = mix(lawn, tinted.g * vec3(1.18, 0.96, 0.46) / max(vColor.rgb, vec3(0.05)), straw * 0.32); }
         // Where a hill gets steep the turf breaks: grey ledges through the green, darker grass and
         // heather in the hollows between.
         float steep = 1.0 - upright.y;

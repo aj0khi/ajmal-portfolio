@@ -74,8 +74,9 @@ button { font: inherit; color: inherit; }
 .journey.is-live .j-canvas { opacity: 1; }
 /* The scrim darkens the side of the scene the card sits on, only while a card is showing. */
 .j-scrim { position: absolute; inset: 0; opacity: var(--show, 0); }
-/* A soft pool of shade exactly as big as the open card (ui.ts sets its size), and nothing more. */
-.j-scrim::before { content: ''; position: absolute; left: calc(var(--gutter) - 3rem); top: 50%; width: calc(var(--card-w, 480) * 1px + 5rem); height: calc(var(--card-h, 380) * 1px + 7rem); translate: 0 -50%; border-radius: 4rem; background: rgba(18, 30, 56, 0.76); filter: blur(34px); }
+/* A soft pool of shade exactly as big as the open card (ui.ts sets its size), and nothing more. It's kept light so the
+   scene shows through; the words carry a little of their own shade with them (see .j-card below). */
+.j-scrim::before { content: ''; position: absolute; left: calc(var(--gutter) - 3rem); top: 50%; width: calc(var(--card-w, 480) * 1px + 5rem); height: calc(var(--card-h, 380) * 1px + 7rem); translate: 0 -50%; border-radius: 4rem; background: rgba(18, 32, 62, 0.67); filter: blur(36px); }
 /* Small print that sits straight on the scene gets its own pane of dark glass, so a bright sky
    or pale sand behind it never washes it out. */
 .gl .journey:not(.is-static) ~ .j-bar .j-bar-links, .gl .j-bar .j-bar-links, .gl .journey:not(.is-static) :is(.trip-name, .trip-rocks), .gl .journey:not(.is-static) .j-cue span { background: rgba(16, 24, 44, 0.74); border-radius: 3px; }
@@ -135,6 +136,10 @@ html.is-loading { overflow: hidden; }
 .gl .journey:not(.is-static) .j-card::-webkit-scrollbar { display: none; }
 .gl .journey:not(.is-static) .j-card[data-lenis-prevent] { -webkit-mask-image: linear-gradient(180deg, #000 calc(100% - 3rem), transparent); mask-image: linear-gradient(180deg, #000 calc(100% - 3rem), transparent); }
 .gl .journey:not(.is-static) .j-card.is-live { pointer-events: auto; }
+/* Over the scene the quiet text is a shade lighter than on a plain page, and every line has a soft dark halo. */
+.gl .journey:not(.is-static) .j-card { --chalk-dim: #dcd6ca; text-shadow: 0 0 2px rgba(12, 22, 46, 0.55), 0 1px 12px rgba(12, 22, 46, 0.8); }
+.gl .journey:not(.is-static) .j-card :is(.j-place, .j-quote figcaption) { color: #ffc674; }
+.gl .journey:not(.is-static) .j-card :is(.j-btn, .j-hold, .j-play, button.g-play) { text-shadow: none; }
 /* One number per card, --show (0..1), staggers every child by its own --i. Scrolling back
    plays it in reverse because it is a function of position, not a one-shot animation. */
 .gl .journey:not(.is-static) .j-card > * {
@@ -233,7 +238,7 @@ html:has(dialog[open]) { overflow: hidden; }
    last card's scrim is still up and keeps the text side dark; `--arrive` (main.ts) fades the
    stop's own card and controls out as this scrolls up over them. */
 .gl .journey:not(.is-static) ~ .arrival { background: none; }
-.j-stage::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 7rem; pointer-events: none; background: linear-gradient(180deg, rgba(16, 26, 48, 0.5), rgba(16, 26, 48, 0)); }
+.j-stage::before { content: ''; position: absolute; z-index: 1; inset: 0 0 auto; height: 7rem; pointer-events: none; background: linear-gradient(180deg, rgba(16, 26, 48, 0.36), rgba(16, 26, 48, 0)); }
 .j-stage::after { content: ''; position: absolute; inset: 0; opacity: var(--arrive, 0); background: linear-gradient(90deg, rgba(7, 9, 14, 0.6) 0%, rgba(7, 9, 14, 0.5) 34%, rgba(7, 9, 14, 0) 56%); }
 .gl .journey:not(.is-static) ~ .arrival :is(p, li, h3) { text-shadow: 0 1px 10px rgba(7, 9, 14, 0.9); }
 .j-bar-links, .gl .journey:not(.is-static) :is(.j-cards, .trip) { opacity: calc(1 - var(--arrive, 0) * 2.6); }

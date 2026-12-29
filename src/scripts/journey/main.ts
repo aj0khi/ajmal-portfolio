@@ -66,6 +66,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     litAt = { time, up, now };
   };
   earthScene.environment = environment; // until the first frame; also what the shaders compile with
+  earthScene.environmentIntensity = 0.8; // so shade reads as shade
   const scroll = createScroll(track, reducedMotion.matches);
   // No driving off until the loading screen lifts.
   if (loader) { scroll.pause(true); loader.whenReady(() => { scroll.pause(false); if (tier > 0 && scroll.state.p < 0.5) blueprint.unveil(); }); }

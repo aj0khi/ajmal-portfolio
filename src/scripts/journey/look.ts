@@ -28,13 +28,13 @@ export const air = { warm: { r: 1, g: 1, b: 1 }, side: { x: 1, y: 0, z: 0 } };
 let done = false;
 export function setLook(renderer: THREE.WebGLRenderer) {
   renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.62;
+  renderer.toneMappingExposure = 2.0;
   if (done) return; done = true;
   Object.assign(THREE.ShaderLib.physical.uniforms, { airWarm: { value: air.warm }, airSide: { value: air.side } });
   (THREE.ShaderChunk as Record<string, string>).fog_pars_fragment += '\n#if defined( USE_FOG ) && defined( STANDARD )\n\tuniform vec3 airWarm, airSide;\n#endif\n';
 
   swap('tonemapping_pars_fragment', 'color = agxDefaultContrastApprox( color );', /* glsl */ `color = agxDefaultContrastApprox( color );
-	{ vec3 v = pow( max( color, 0.0 ), vec3( 1.38 ) ); float l = dot( v, vec3( 0.2126, 0.7152, 0.0722 ) ); color = max( l + ( v - l ) * 1.26, 0.0 ); }
+	{ vec3 v = pow( max( color, 0.0 ), vec3( 1.5 ) ); float l = dot( v, vec3( 0.2126, 0.7152, 0.0722 ) ); color = max( l + ( v - l ) * 1.42, 0.0 ); }
 `);
   swap('tonemapping_pars_fragment', 'color = LINEAR_REC2020_TO_LINEAR_SRGB * color;', /* glsl */ `color = LINEAR_REC2020_TO_LINEAR_SRGB * color;
 	{ float l = clamp( dot( color, vec3( 0.2126, 0.7152, 0.0722 ) ), 0.0, 1.0 ); color += mix( vec3( - 0.0015, 0.0006, 0.0052 ), vec3( 0.012, 0.004, - 0.010 ), smoothstep( 0.0, 0.42, l ) ) * ( 1.0 - l * l ); }

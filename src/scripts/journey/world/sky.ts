@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { stops } from '../../../data/journey';
 import { air } from '../look';
 import { clamp, lerp, starField } from '../util';
-import { cloudShade, noiseGlsl, noiseMap } from './surfaces';
+import { cloudShade, noiseGlsl, noiseMap, picture } from './surfaces';
 
 interface Keyframe {
   at: number; // the hour, on the same 0 to 4 scale as each stop's `sky`
@@ -21,12 +21,12 @@ interface Keyframe {
 // morning on campus, 3 noon over the badlands, 4 a gold and violet dusk at the pad. Every one is a bright
 // hour: shade is filled with sky light, so nothing on the ground ever sinks to black.
 const keys: Keyframe[] = [
-  { at: 0, top: '#1c3568', horizon: '#d09a86', ground: '#4a5068', arch: '#56608c', archStrength: 0.34, sun: '#c4d2f4', sunIntensity: 2.2, sunElevation: 0.68, hemiSky: '#9db3dc', hemiGround: '#6d6a70', hemi: 2.6, lamps: 1, stars: 0.8, fog: '#6f80ac', puffs: 0.12, aurora: 0.85, glow: 0.2 },
-  { at: 0.3, top: '#3a62a4', horizon: '#f3b68e', ground: '#6a6468', arch: '#8f86a8', archStrength: 0.45, sun: '#ffc592', sunIntensity: 3.9, sunElevation: 0.3, hemiSky: '#a9bfe8', hemiGround: '#6f6459', hemi: 1.35, lamps: 0.7, stars: 0.1, fog: '#a99fbe', puffs: 0.35, aurora: 0, glow: 0.4 },
-  { at: 1.05, top: '#3f74b8', horizon: '#f2c39a', ground: '#746a5e', arch: '#a79cb0', archStrength: 0.3, sun: '#ffd6a6', sunIntensity: 5.6, sunElevation: 0.36, hemiSky: '#b0c6ea', hemiGround: '#75654f', hemi: 0.6, lamps: 0.12, stars: 0, fog: '#c2b0c0', puffs: 0.6, aurora: 0, glow: 0.5 },
-  { at: 2, top: '#1a52aa', horizon: '#a3c2da', ground: '#75705f', arch: '#cfd8e2', archStrength: 0.1, sun: '#fff0da', sunIntensity: 6.8, sunElevation: 0.62, hemiSky: '#b9d0ee', hemiGround: '#6f6650', hemi: 0.45, lamps: 0, stars: 0, fog: '#8db4d8', puffs: 1, aurora: 0, glow: 0.62 },
-  { at: 3, top: '#174ca4', horizon: '#adc6d6', ground: '#85705c', arch: '#dfe4e8', archStrength: 0.08, sun: '#fff4e2', sunIntensity: 6.8, sunElevation: 0.8, hemiSky: '#c3d8ee', hemiGround: '#86684f', hemi: 0.45, lamps: 0, stars: 0, fog: '#97bcd8', puffs: 1, aurora: 0, glow: 0.62 },
-  { at: 4, top: '#27427f', horizon: '#eda27a', ground: '#5d5258', arch: '#8f7f9c', archStrength: 0.45, sun: '#ffc393', sunIntensity: 3.8, sunElevation: 0.25, hemiSky: '#8397d6', hemiGround: '#6d5d62', hemi: 1.9, lamps: 0.5, stars: 0.25, fog: '#9f8bb0', puffs: 0.75, aurora: 0.2, glow: 0.42 }
+  { at: 0, top: '#1f4690', horizon: '#eaa88c', ground: '#525c7c', arch: '#6470a4', archStrength: 0.26, sun: '#ccd8f6', sunIntensity: 3, sunElevation: 0.68, hemiSky: '#a6bdec', hemiGround: '#76747c', hemi: 2.9, lamps: 1, stars: 0.8, fog: '#7f92c4', puffs: 0.12, aurora: 1, glow: 0.22 },
+  { at: 0.3, top: '#3a70c0', horizon: '#ffc090', ground: '#746e72', arch: '#a596ba', archStrength: 0.3, sun: '#ffcd9c', sunIntensity: 4.6, sunElevation: 0.32, hemiSky: '#b2caf2', hemiGround: '#786c60', hemi: 1.2, lamps: 0.6, stars: 0.08, fog: '#b3b2d6', puffs: 0.4, aurora: 0, glow: 0.42 },
+  { at: 1.05, top: '#2f78d0', horizon: '#ffdcb0', ground: '#7e745f', arch: '#ccc6dc', archStrength: 0.14, sun: '#ffdeb4', sunIntensity: 6.4, sunElevation: 0.4, hemiSky: '#b8d2f4', hemiGround: '#7d6d54', hemi: 0.4, lamps: 0.08, stars: 0, fog: '#b9c8e4', puffs: 0.75, aurora: 0, glow: 0.5 },
+  { at: 2, top: '#1a62cc', horizon: '#b2d8f4', ground: '#7d7862', arch: '#d8e4f0', archStrength: 0.08, sun: '#fff2de', sunIntensity: 7.2, sunElevation: 0.62, hemiSky: '#bfd8f6', hemiGround: '#776d54', hemi: 0.25, lamps: 0, stars: 0, fog: '#9ccaf0', puffs: 1, aurora: 0, glow: 0.5 },
+  { at: 3, top: '#165cc6', horizon: '#bcdef4', ground: '#8f785e', arch: '#e4ecf4', archStrength: 0.06, sun: '#fff5e4', sunIntensity: 7.2, sunElevation: 0.8, hemiSky: '#c8def6', hemiGround: '#906f52', hemi: 0.25, lamps: 0, stars: 0, fog: '#a4d0f2', puffs: 1, aurora: 0, glow: 0.5 },
+  { at: 4, top: '#2f55aa', horizon: '#ffb07a', ground: '#665a60', arch: '#b592b2', archStrength: 0.34, sun: '#ffcd98', sunIntensity: 4.8, sunElevation: 0.27, hemiSky: '#8fa6e8', hemiGround: '#776468', hemi: 2, lamps: 0.45, stars: 0.2, fog: '#b49cca', puffs: 0.75, aurora: 0.2, glow: 0.44 }
 ];
 // Which way the light and the glow on the horizon lie at each stop's hour. Before sunrise the two differ:
 // the light is the moon's, and the glow is where the sun is about to come up.
@@ -50,15 +50,16 @@ const mixColor = (a: string, b: string, t: number, out: THREE.Color) => {
 };
 
 export function createSky(scene: THREE.Scene) {
+  const strip = picture('clouds', false); strip.generateMipmaps = false; strip.minFilter = THREE.LinearFilter; strip.wrapT = THREE.ClampToEdgeWrapping;
   const uniforms = {
-    noiseMap,
+    noiseMap, uClouds: { value: strip },
     uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uGround: { value: new THREE.Color() },
     uArch: { value: new THREE.Color() }, uArchStrength: { value: 0 },
     uAurora: { value: 0 }, uGlow: { value: 0.6 }, uTime: { value: 0 }, uPuffs: { value: 0 },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uAir: { value: new THREE.Color() }, airSide: { value: air.side }
   };
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(1200, 48, 24),
+    new THREE.SphereGeometry(2400, 48, 24),
     new THREE.ShaderMaterial({
       uniforms,
       side: THREE.BackSide,
@@ -68,7 +69,7 @@ export function createSky(scene: THREE.Scene) {
         varying vec3 vDir;
         void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: /* glsl */ `
-        uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uArch; uniform float uArchStrength;
+        uniform sampler2D uClouds; uniform vec3 uTop; uniform vec3 uHorizon; uniform vec3 uGround; uniform vec3 uArch; uniform float uArchStrength;
         uniform vec3 uSunDir; uniform vec3 uSunColor; uniform vec3 uAir, airSide; uniform float uAurora, uGlow, uTime, uPuffs;
         varying vec3 vDir;
         ${noiseGlsl}
@@ -104,25 +105,19 @@ export function createSky(scene: THREE.Scene) {
             color = color * (1.0 - 0.55 * min(1.0, glow.g * 1.3)) + glow; // over deep blue, plain addition would turn the green to cyan
           }
           float sun = max(dot(dir, uSunDir), 0.0);
-          // Fair-weather cumulus on a flat ceiling: heaps with bright tops and soft violet bellies,
-          // each shaded by looking a little way toward the sun for more cloud in the way.
-          if (uPuffs > 0.01 && h > 0.015) {
-            vec2 roof = dir.xz / (h + 0.16) * 0.82 + vec2(uTime * 0.0042, uTime * 0.0016);
-            vec2 warp = (vec2(vnoise(roof * 2.3 + 4.0), vnoise(roof * 2.3 + 17.0)) - 0.5) * 0.22;
-            // The big shape first: most of the sky is clear, and stops here.
-            float heap = fbm3(roof * 1.25 + warp); float cover = mix(0.66, 0.49, uPuffs);
-            if (heap > cover - 0.11) {
-            float n = heap * 0.76 + (vnoise(roof * 7.0 + warp * 4.0) * 0.5 + vnoise(roof * 15.0 + 3.0) * 0.3 + vnoise(roof * 33.0 + 9.0) * 0.2) * 0.24;
-            float body = smoothstep(cover, cover + 0.065, n) * smoothstep(0.015, 0.09, h) * (1.0 - smoothstep(0.62, 0.95, h) * 0.6);
+          // Fair-weather cumulus, baked once by scripts/bake-clouds.c as how each cloud takes light from the right, from
+          // the left and from above, so the same clouds are lit from wherever the sun stands. They drift round with the wind.
+          if (uPuffs > 0.01 && h > 0.0 && h < 0.5) {
+            float round_ = atan(dir.z, dir.x) / 3.14159265 + uTime * 0.00016; vec4 heap = textureLod(uClouds, vec2(round_, asin(h) / 0.5235988), 0.0);
+            float body = heap.a * smoothstep(0.0, 0.6, uPuffs) * smoothstep(0.0, 0.03, h);
             if (body > 0.003) {
-              vec2 way = normalize(uSunDir.xz + vec2(1e-4)) * 0.11;
-              float block = max(0.0, fbm3((roof + way) * 1.25 + warp) - heap) * 5.0 + smoothstep(cover + 0.02, cover + 0.3, n) * 0.55;
-              float lit = exp(-block * 1.5);
-              vec3 bright = min(uSunColor, vec3(1.0)) * 2.9 + 0.1; vec3 belly = mix(rim, uTop, 0.26) * 1.05 + 0.12;
-              vec3 puff = mix(belly, bright, lit) + uSunColor * pow(sun, 14.0) * 0.4 * (1.0 - body); // silver lining
-              color = mix(color, mix(puff, rim, 1.0 - smoothstep(0.02, 0.24, h)), body * (0.94 - 0.25 * step(uPuffs, 0.2)));
-              sun *= 1.0 - body * 0.85;
-            }
+              vec2 way = normalize(dir.xz); vec2 lamp = normalize(uSunDir.xz + vec2(1e-4)); float side = dot(lamp, vec2(-way.y, way.x)); float past = dot(lamp, way);
+              float both = 0.5 * (heap.r + heap.g); float thin = 1.0 - heap.a;
+              float lit = side * side * (side > 0.0 ? heap.r : heap.g) + past * past * (past < 0.0 ? min(1.0, both * 1.24) : both * 0.6 + 0.9 * sqrt(thin));
+              vec3 beam = min(uSunColor, vec3(1.0)); vec3 puff = beam * (0.12 + 2.5 * lit * lit) + (mix(rim, uTop, 0.25) * 0.85 + 0.16 * beam) * (0.35 + 0.75 * heap.b);
+              puff += uSunColor * pow(sun, 14.0) * (0.3 + 1.4 * thin); // silver lining
+              color = mix(color, mix(rim, puff, smoothstep(-0.03, 0.17, h)), body);
+              sun *= 1.0 - body * 0.9;
             }
           }
           color += uSunColor * (pow(sun, 6.0) * 0.28 + pow(sun, 900.0) * 2.0) * (1.0 - lid * uArchStrength * 0.8);
@@ -143,7 +138,7 @@ export function createSky(scene: THREE.Scene) {
   dome.renderOrder = 10; // last of the solid things, so hidden sky costs nothing
   scene.add(dome);
 
-  const stars = starField(1800, 1100, 11);
+  const stars = starField(1800, 2300, 11);
   scene.add(stars);
 
   const sun = new THREE.DirectionalLight(0xffffff, 1);
@@ -159,7 +154,7 @@ export function createSky(scene: THREE.Scene) {
   scene.add(sun, sun.target, hemi);
   scene.fog = new THREE.Fog(0x000000, 40, 280);
 
-  const scratch = new THREE.Color(); const west = new THREE.Color(); // the horizon behind the Rockies
+  const scratch = new THREE.Color();
   const state = { lamps: 0, time: 0, up: 0, clock: 0, mood: 'auto' as Mood };
   // The dome alone, for photographing into an environment map (see main.ts).
   const lightbox = new THREE.Scene();
@@ -199,11 +194,11 @@ export function createSky(scene: THREE.Scene) {
 
     const fog = scene.fog as THREE.Fog;
     // The land dissolves into the sky behind it, so the air is the horizon's own colour on either side.
-    colour('fog', fog.color).lerp(scratch.set(space.fog), up); uniforms.uAir.value.copy(fog.color); { const w = clamp((0.55 - air.side.x) / 1.35); west.copy(fog.color).lerp(uniforms.uHorizon.value, w * w * (3 - 2 * w)); } Object.assign(air.warm, { r: uniforms.uHorizon.value.r, g: uniforms.uHorizon.value.g, b: uniforms.uHorizon.value.b });
+    colour('fog', fog.color).lerp(scratch.set(space.fog), up); uniforms.uAir.value.copy(fog.color); Object.assign(air.warm, { r: uniforms.uHorizon.value.r, g: uniforms.uHorizon.value.g, b: uniforms.uHorizon.value.b });
     // The air is clearest over downtown, so the skyline stands out. A borrowed sky brings its own air.
     const hour = moods.reduce((value, { key, amount }) => lerp(value, key.at, amount), time); const clear = Math.max(0, 1 - Math.abs(hour - 1.2) / 0.7);
     // `near` is read by look.ts as thickness. Mornings are misty and noon in Alberta is not.
-    const day = clamp(Math.min(hour - 1.3, 3.9 - hour) * 1.6); fog.near = lerp(1.2 - clear * 0.32, 0.92, day);
+    const day = clamp(Math.min(hour - 1.3, 3.9 - hour) * 1.6); fog.near = lerp(0.84 - clear * 0.2, 0.6, day);
     fog.far = 330 + clear * 170 + day * (1 - clear) * 90 + up * 3200;
     (stars.material as THREE.PointsMaterial).opacity = Math.max(number('stars'), up);
     state.lamps = number('lamps');
@@ -218,5 +213,5 @@ export function createSky(scene: THREE.Scene) {
     stars.position.copy(eye);
   };
 
-  return { update, state, lightbox, /** How far out the stars are, 0 to 1. */ stars: () => (stars.material as THREE.PointsMaterial).opacity, drift: uniforms.uTime, cloudTint, horizon: uniforms.uHorizon.value, west, sunAt: uniforms.uSunDir.value, sunlight: uniforms.uSunColor.value };
+  return { update, state, lightbox, /** How far out the stars are, 0 to 1. */ stars: () => (stars.material as THREE.PointsMaterial).opacity, drift: uniforms.uTime, cloudTint, horizon: uniforms.uHorizon.value, sunAt: uniforms.uSunDir.value, sunlight: uniforms.uSunColor.value };
 }

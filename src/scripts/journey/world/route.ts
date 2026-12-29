@@ -58,13 +58,13 @@ export const earthRoad = makeRoad([
   [0, -560], [-18, -592], [-24, -628], [-10, -662], [2, -690]
 ]);
 
-// Chapters by metres along the road. Each blends into the next over `blend` metres.
+// Chapters by metres along the road. Each blends into the next over `blend` metres. `amplitude` is how high its hills get, far from the road.
 export const biomes = [
-  { name: 'street', from: 0, grass: '#44682c', dry: '#7f8144', amplitude: 16 },
-  { name: 'downtown', from: 150, grass: '#4a6a34', dry: '#80834e', amplitude: 5 },
-  { name: 'campus', from: 270, grass: '#40662a', dry: '#7a8042', amplitude: 12 },
-  { name: 'badlands', from: 515, grass: '#a5694a', dry: '#c49b78', amplitude: 46 },
-  { name: 'prairie', from: 690, grass: '#a18d58', dry: '#c0aa70', amplitude: 14 }
+  { name: 'street', from: 0, grass: '#4a7d2c', dry: '#869446', amplitude: 15 },
+  { name: 'downtown', from: 150, grass: '#4f7f33', dry: '#8a9650', amplitude: 5 },
+  { name: 'campus', from: 270, grass: '#467c2b', dry: '#829444', amplitude: 9 },
+  { name: 'badlands', from: 534, grass: '#b5673f', dry: '#d3a074', amplitude: 13 },
+  { name: 'prairie', from: 690, grass: '#a6965a', dry: '#ccb66e', amplitude: 8 }
 ] as const;
 const BLEND = 30;
 
@@ -96,36 +96,50 @@ export const river = {
 
 export interface Flat { at: THREE.Vector3; radius: number }
 export interface Ridge { at: THREE.Vector3; radius: number; height: number }
+/** A flat-topped hill of layered rock: a cap, a band of cliff, and a skirt of fallen stone. `wide` and `deep` are half its size. */
+export interface Mesa { x: number; z: number; wide: number; deep: number; height: number; turn: number }
 
-// Hills rise only away from the road and the sites; ridges sit inside bends so the road
-// curls around them and the next stop stays hidden until you round it.
-export function createLand(flats: Flat[], ridges: Ridge[], board: { centre: THREE.Vector3; width: number; depth: number }) {
+/** How high a mesa stands at a spot, 0 to 1. Lobes push its outline in and out, and gullies cut into it. */
+export function mesaAt({ x: X, z: Z, wide, deep, turn }: Mesa, x: number, z: number) {
+  const dx = x - X; const dz = z - Z; if (Math.abs(dx) + Math.abs(dz) > (wide + deep) * 2.6) return 0;
+  const u = (dx * Math.cos(turn) - dz * Math.sin(turn)) / wide; const v = (dx * Math.sin(turn) + dz * Math.cos(turn)) / deep;
+  const lobes = (fbm(x * 0.028 + 40, z * 0.028 + 9, 3) - 0.47) * 0.75; const gully = 1 - Math.abs(fbm(x * 0.07 + 21, z * 0.07 + 5, 3) * 2 - 1);
+  const r = Math.hypot(u, v) + lobes + (gully ** 3) * 0.22;
+  const cliff = 1 - 0.56 * smoothstep(0.66, 0.8, r); const skirt = Math.max(0, 1 - Math.max(0, r - 0.8) / 0.75);
+  return r < 0.8 ? cliff : 0.44 * skirt ** 1.7;
+}
+
+// The ground only rolls near the road and climbs into hills a good way back from it, so from
+// anywhere on the drive the view runs out over it to the mountains. No hill may stand in the road's line of sight.
+export function createLand(flats: Flat[], ridges: Ridge[], mesas: Mesa[], board: { centre: THREE.Vector3; width: number; depth: number }) {
   // The river cuts its channel through everything, the road included: the road crosses on a
   // bridge, so the land under it is carved too.
   const BANK = 7;
   const heightAt = (x: number, z: number) => {
-    const land = groundAt(x, z);
     const fromRiver = river.distance(x, z);
+    const land = groundAt(x, z) * (0.12 + 0.88 * smoothstep(river.width / 2 + BANK, river.width / 2 + 75, fromRiver)); // a valley, not a trench
     if (fromRiver > river.width / 2 + BANK) return land;
     return lerp(-river.depth, land, smoothstep(river.width / 2 - 3, river.width / 2 + BANK, fromRiver));
   };
   const groundAt = (x: number, z: number) => {
     const { distance, metres } = earthRoad.nearest(x, z);
-    let mask = smoothstep(ROAD_WIDTH + 2, 22, distance);
+    let mask = smoothstep(ROAD_WIDTH + 2, 26, distance);
     for (const flat of flats) mask *= smoothstep(flat.radius * 0.75, flat.radius * 1.3, Math.hypot(x - flat.at.x, z - flat.at.z));
     if (mask <= 0) return 0;
     const weights = biomeWeights(metres);
     const amplitude = weights.reduce((sum, w, i) => sum + w * biomes[i].amplitude, 0);
-    let h = (fbm(x * 0.011 + 3, z * 0.011 + 7, 4) - 0.3) * amplitude * 1.6 + fbm(x * 0.05, z * 0.05, 2) * 5 + (fbm(x * 0.16, z * 0.16, 3) - 0.45) * 1.6;
+    const climb = 0.2 + 0.8 * smoothstep(22, 120, distance);
+    let h = (fbm(x * 0.011 + 3, z * 0.011 + 7, 4) - 0.3) * amplitude * 1.6 * climb + fbm(x * 0.05, z * 0.05, 2) * (1.6 + 2.4 * climb) + (fbm(x * 0.16, z * 0.16, 3) - 0.45) * 1.1;
     // Ridges carry gullies and shoulders: noise bends their outline and cuts into their flanks.
     if (ridges.length) {
       const bendX = (fbm(x * 0.03 + 60, z * 0.03, 3) - 0.45) * 18; const bendZ = (fbm(x * 0.03, z * 0.03 + 60, 3) - 0.45) * 18;
       const cut = 0.78 + 0.42 * (1 - Math.abs(fbm(x * 0.045 + 21, z * 0.045 + 5, 3) * 2 - 1)) ** 2;
       for (const ridge of ridges) h += ridge.height * cut * Math.exp(-((Math.hypot(x + bendX - ridge.at.x, z + bendZ - ridge.at.z) / ridge.radius) ** 2));
     }
-    // Badlands: the hills step into flat-topped terraces, like the coulees east of Calgary.
+    // Badlands: low benches, and flat-topped mesas standing on them, like the coulees east of Calgary.
     const badlands = weights[3];
-    if (badlands > 0 && h > 0) h = h * (1 - badlands) + (Math.floor(h / 7) * 7 + (h % 7) * 0.25) * badlands;
+    if (badlands > 0 && h > 0) h = h * (1 - badlands) + (Math.floor(h / 4) * 4 + (h % 4) * 0.3) * badlands;
+    for (const mesa of mesas) h = Math.max(h, mesa.height * mesaAt(mesa, x, z) + (fbm(x * 0.09 + 5, z * 0.09, 2) - 0.45) * 1.4);
     const edge = 1 - smoothstep(0.36, 0.5, Math.max(Math.abs(x - board.centre.x) / board.width, Math.abs(z - board.centre.z) / board.depth));
     return Math.max(0, h) * mask * edge;
   };
