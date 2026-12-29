@@ -22,6 +22,10 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   const track = root.querySelector<HTMLElement>('[data-journey-track]');
   if (!canvas || !track) throw new Error('journey markup missing');
 
+  // For timing: ?perf counts the frames drawn in each second of the visit, and ?perf&cold makes every shader new to
+  // this machine, so a page that has been open before loads the way it does for someone who has never seen it.
+  const perf = import.meta.env.DEV || /[?&]perf/.test(location.search); const tally = { frames: [] as number[], built: 0, compiled: 0, delivered: 0, warmed: 0, ready: 0, lifted: 0 };
+  if (perf && /[?&]cold/.test(location.search)) (THREE.ShaderChunk as Record<string, string>).colorspace_pars_fragment += `\n#define COLD_${Date.now()} 1\n`;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   setLook(renderer);
   renderer.shadowMap.enabled = true;
@@ -40,7 +44,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   let landed: () => void = () => undefined; const delivered = new Promise<void>((resolve) => { landed = resolve; });
   THREE.DefaultLoadingManager.onLoad = () => { if (worldsBuilt) { loader?.step('assets'); landed(); } };
   const director = await createDirector(reducedMotion.matches, (world) => loader?.step(world));
-  worldsBuilt = true;
+  worldsBuilt = true; tally.built = performance.now();
   if (files.loaded >= files.total) { loader?.step('assets'); landed(); }
   // A soft studio environment, so the rover's metal and the glass have something to reflect.
   // Kept faint: the sun and sky do the lighting; space gets none, so its night sides stay black.
@@ -183,6 +187,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     const elapsed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.05, elapsed);
     last = now;
+    if (perf) { const second = Math.floor(performance.now() / 1000); tally.frames[second] = (tally.frames[second] ?? 0) + 1; if (!tally.lifted && tally.ready && !document.documentElement.classList.contains('is-loading')) tally.lifted = performance.now(); }
     if (!blueprint.sweeping) watch?.sample(elapsed);
     const p = cuts ? heldStop() : scroll.state.p;
     if (cuts && p !== shown) {
@@ -266,7 +271,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   // Not in a hidden tab. The scene shows behind the whole page, ending included.
   document.addEventListener('visibilitychange', () => run(!document.hidden));
   // With ?perf in the address (or in development), tests can read and time the scene.
-  if (import.meta.env.DEV || /[?&]perf/.test(location.search)) Object.assign(window, { __journey: { camera, director, renderer, scroll, game, tier: () => tierNames[tier] } });
+  if (perf) Object.assign(window, { __journey: { camera, director, renderer, scroll, game, tally, tier: () => tierNames[tier] } });
   run(!document.hidden);
   // Compile every material's shader for all three scenes up front, off the main thread where
   // the browser can (KHR_parallel_shader_compile). Otherwise each new area compiles its
@@ -298,7 +303,8 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
       renderer.setRenderTarget(null); renderer.setViewport(0, 0, width, height); watch?.reset();
     }
   };
-  Promise.race([Promise.all([compiled, delivered]).then(warm), patience])
+  void compiled.then(() => { tally.compiled = performance.now(); }); void delivered.then(() => { tally.delivered = performance.now(); });
+  Promise.race([Promise.all([compiled, delivered]).then(warm).then(() => { tally.warmed = performance.now(); }), patience])
     .catch((error: unknown) => console.warn('shader precompile', error))
-    .finally(() => { ready = true; root.classList.add('is-live'); loader?.step('shaders'); });
+    .finally(() => { ready = true; tally.ready = performance.now(); root.classList.add('is-live'); loader?.step('shaders'); });
 }
