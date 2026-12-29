@@ -271,4 +271,7 @@ Ajmal asked for a more vibrant palette everywhere ("make a red red, yellow yello
 - **Hills** (`world/ground.ts`): ledges of rock and patches of heather where turf gets steep; the hill over the launch pad has the badlands' beds.
 - **Keeper** now wears yellow and navy with red trim; in green he vanished into the pitch.
 - **Speed:** tree crowns draw their depth first, so only visible leaves are lit. A laptop that dips keeps its grass; only devices that start on the low tier go without.
+- **First-visit hitch** (`main.ts` `warm`): everything is drawn once, a few pixels wide, behind the loading screen, so shapes and pictures reach the graphics card before the drive. Devices on the low tier skip this to save memory.
+- **Phone cards** have a taller shade; two place labels had dropped to 3.8:1 over the new colours.
+- **On Ajmal's laptop** (medium, tab in view throughout): about 50 fps at the first stop, Chinook Clean and the pitch. The new props cost about 1 ms a frame. Readings taken while he used another window were thrown out.
 - **Checked:** all twelve games by bot, text contrast of 4.5:1 or better at the stops sampled on desktop and phone sizes, no bad frames in the scan.

@@ -38,10 +38,11 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   let worldsBuilt = false;
   const files = { loaded: 0, total: 0 };
   THREE.DefaultLoadingManager.onProgress = (_url, loaded, total) => { files.loaded = loaded; files.total = total; loader?.assets(loaded, total); };
-  THREE.DefaultLoadingManager.onLoad = () => { if (worldsBuilt) loader?.step('assets'); };
+  let landed: () => void = () => undefined; const delivered = new Promise<void>((resolve) => { landed = resolve; });
+  THREE.DefaultLoadingManager.onLoad = () => { if (worldsBuilt) { loader?.step('assets'); landed(); } };
   const director = await createDirector(reducedMotion.matches, (world) => loader?.step(world));
   worldsBuilt = true;
-  if (files.loaded >= files.total) loader?.step('assets');
+  if (files.loaded >= files.total) { loader?.step('assets'); landed(); }
   // A soft studio environment, so the rover's metal and the glass have something to reflect.
   // Kept faint: the sun and sky do the lighting; space gets none, so its night sides stay black.
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -267,8 +268,23 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   renderer.setRenderTarget(null);
   hidden.forEach((object) => { object.visible = false; });
   // Never wait forever: a lost context, for one, leaves the compile pending for good.
-  const patience = new Promise((resolve) => setTimeout(resolve, 4000));
-  Promise.race([compiled, patience])
+  const patience = new Promise((resolve) => setTimeout(resolve, 6000));
+  // Then draw everything once, a few pixels wide, behind the loading screen. Shapes and pictures
+  // only travel to the graphics card when first drawn; left to the drive, a whole stop's worth went
+  // over in one frame and it stalled for most of a second. Phones have less memory to fill, so
+  // there things still go over as they come into view.
+  const warm = () => {
+    if (start.tier === 0) return;
+    const culled: THREE.Object3D[] = []; const unseen: THREE.Object3D[] = [];
+    director.scenes.forEach((scene) => scene.traverse((object) => { if (!object.visible) { unseen.push(object); object.visible = true; } if (object.frustumCulled) { culled.push(object); object.frustumCulled = false; } }));
+    renderer.setRenderTarget((post as ReturnType<typeof createPost> | null)?.target ?? null);
+    renderer.setViewport(0, 0, 8, 8); renderer.shadowMap.needsUpdate = true;
+    try { director.scenes.forEach((scene) => renderer.render(scene, camera)); } finally {
+      culled.forEach((object) => { object.frustumCulled = true; }); unseen.forEach((object) => { object.visible = false; });
+      renderer.setRenderTarget(null); renderer.setViewport(0, 0, width, height); watch?.reset();
+    }
+  };
+  Promise.race([Promise.all([compiled, delivered]).then(warm), patience])
     .catch((error: unknown) => console.warn('shader precompile', error))
     .finally(() => { ready = true; root.classList.add('is-live'); loader?.step('shaders'); });
 }
