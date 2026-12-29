@@ -63,12 +63,12 @@ function massif() {
         float gully = fbm3(vec2(around * 0.2 + fbm3(vAt.xy * 0.05) * 2.0, vAt.y * 0.022) + 4.0);
         vec3 stone = mix(vec3(0.085, 0.10, 0.15), vec3(0.30, 0.31, 0.35), layer * 0.55 + grain * 0.5); stone = mix(stone, vec3(0.36, 0.235, 0.15), 0.5 * smoothstep(0.58, 0.8, fbm3(vec2(around * 0.05, beds * 0.22) + 2.0))); stone *= 0.45 + 0.8 * grain + 0.25 * fine;
         float scree = smoothstep(17.0, 7.0, vAt.y + grain * 9.0); stone = mix(stone, vec3(0.24, 0.24, 0.26) * (0.6 + 0.7 * vnoise(vAt.xz * 2.2)), scree);
-        float cold = smoothstep(9.0, 34.0, vAt.y); float hold = up + (grain - 0.5) * 0.42 + (fine - 0.5) * 0.16;
-        float snow = smoothstep(0.60 - cold * 0.16, 0.70 - cold * 0.14, hold) * smoothstep(7.0, 15.0, vAt.y + grain * 5.0); snow = max(snow, smoothstep(0.57, 0.66, gully + (fine - 0.5) * 0.14) * smoothstep(8.0, 20.0, vAt.y) * smoothstep(0.16, 0.34, up) * 0.95);
+        float cold = smoothstep(9.0, 34.0, vAt.y); float hold = up + (grain - 0.5) * 0.42 + (fine - 0.5) * 0.07;
+        float snow = smoothstep(0.60 - cold * 0.16, 0.70 - cold * 0.14, hold) * smoothstep(7.0, 15.0, vAt.y + grain * 5.0); snow = max(snow, smoothstep(0.57, 0.66, gully + (fine - 0.5) * 0.06) * smoothstep(8.0, 20.0, vAt.y) * smoothstep(0.16, 0.34, up) * 0.95);
         diffuseColor.rgb = mix(stone, vec3(0.80, 0.87, 1.0), clamp(snow, 0.0, 1.0));`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         { vec3 sx = dFdx(-vViewPosition); vec3 sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal); vec3 r2 = cross(normal, sx); float det = dot(sx, r1); float lift = (grain * 2.6 + layer * 0.7 + gully * 3.4) * (1.0 - 0.75 * clamp(snow, 0.0, 1.0));
-          normal = normalize(abs(det) * normal - sign(det) * (dFdx(lift) * r1 + dFdy(lift) * r2) * 0.55); }`)
+          normal = normalize(abs(det) * normal - sign(det) * (dFdx(lift) * r1 + dFdy(lift) * r2) * 0.28); }`)
       // They are far enough for haze, but not for the road's: enough of it to sit behind the forest.
       .replace('#include <fog_fragment>', '#ifdef USE_FOG\n float veil = smoothstep(fogNear, fogFar, vFogDepth) * mix(0.5, 0.2, smoothstep(0.0, 46.0, vAt.y)); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, veil);\n#endif');
   };

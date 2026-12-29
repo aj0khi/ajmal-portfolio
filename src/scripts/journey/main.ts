@@ -70,7 +70,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   earthScene.environment = environment; // until the first frame; also what the shaders compile with
   const scroll = createScroll(track, reducedMotion.matches);
   // No driving off until the loading screen lifts.
-  if (loader) { scroll.pause(true); loader.whenReady(() => { scroll.pause(false); if (tier === 2 && scroll.state.p < 0.5) blueprint.unveil(); }); }
+  if (loader) { scroll.pause(true); loader.whenReady(() => { scroll.pause(false); if (tier > 0 && scroll.state.p < 0.5) blueprint.unveil(); }); }
   const ui = createUi(root, scroll);
   wireControls(root, director.control);
   wireKiosks(document, scroll.pause);
@@ -176,7 +176,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     const elapsed = Math.max(0, (now - last) / 1000);
     const dt = Math.min(0.05, elapsed);
     last = now;
-    watch?.sample(elapsed);
+    if (!blueprint.sweeping) watch?.sample(elapsed);
     const p = cuts ? heldStop() : scroll.state.p;
     if (cuts && p !== shown) {
       // Up from dark rather than from transparent, so the poster under the canvas never shows.
@@ -239,7 +239,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
       // A trace of the tilt-shift only: at full strength it makes the world look like a model.
       post.render(out.scene, camera, out.look, out.tilt * 0.3, focus);
     } else renderer.render(out.scene, camera);
-    blueprint.draw(out.scene, camera, [director.meadow], out.scene !== earthScene);
+    blueprint.draw(out.scene, camera, [director.meadow], out.scene !== earthScene, !post);
     if (snap) { const done = snap; snap = null; done(canvas); } // the picture only exists until this frame ends
   };
 
@@ -282,7 +282,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     const culled: THREE.Object3D[] = []; const unseen: THREE.Object3D[] = [];
     director.scenes.forEach((scene) => scene.traverse((object) => { if (!object.visible) { unseen.push(object); object.visible = true; } if (object.frustumCulled) { culled.push(object); object.frustumCulled = false; } }));
     renderer.setRenderTarget((post as ReturnType<typeof createPost> | null)?.target ?? null);
-    renderer.setViewport(0, 0, 8, 8); renderer.shadowMap.needsUpdate = true;
+    renderer.setViewport(0, 0, 8, 8); renderer.shadowMap.needsUpdate = true; blueprint.warm();
     try { director.scenes.forEach((scene) => renderer.render(scene, camera)); } finally {
       culled.forEach((object) => { object.frustumCulled = true; }); unseen.forEach((object) => { object.visible = false; });
       renderer.setRenderTarget(null); renderer.setViewport(0, 0, width, height); watch?.reset();
