@@ -3,6 +3,7 @@
 // on the horizon and every rim throws a long shadow, with Earth hanging in the black sky.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { ending, stops } from '../../../data/journey';
 import { rocks as gathered } from '../keep';
 import { atmosphere, clamp, craterTexture, earthTextures, fbm, seeded, smoothstep, softDot, starField } from '../util';
 import { spaceStation } from './passing';
@@ -336,9 +337,13 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
     /** Everyone else's flags, turned every which way. */
     crowd(flags: { x: number; z: number; colour: string }[]) {
       const at = new THREE.Matrix4(); const colour = new THREE.Color(); let count = 0;
+      // Where the last stop is seen from, sitting back and then further back under the page's ending.
+      const last = stops.find((stop) => stop.id === 'next')!; const here = moonRoad.frameAt(moonRoad.u(last.at)); const spot = new THREE.Vector3(); const near = new THREE.Vector3();
+      const sights = [last.framing, ending.framing].map(({ yaw, pitch, distance }) => new THREE.Line3(here.position.clone().addScaledVector(here.forward, -Math.cos(yaw) * Math.cos(pitch) * distance).addScaledVector(here.right, Math.sin(yaw) * Math.cos(pitch) * distance).setY(0), here.position.clone().setY(0)));
+      const inShot = (a: number, b: number) => sights.some((sight) => { spot.set(a, 0, b); return spot.distanceTo(sight.start) < 12 || sight.closestPointToPoint(spot, true, near).distanceTo(spot) < 6; });
       flags.slice(-240).forEach(({ x, z, colour: paint }) => {
-        // One planted on the paving or by the rocket stands on the nearest clear ground instead.
-        const clear = (a: number, b: number) => Math.hypot(a, b) > 9 && moonRoad.nearest(a, b).distance > 5;
+        // One planted on the paving, by the rocket or right in front of the last view stands on the nearest clear ground instead.
+        const clear = (a: number, b: number) => Math.hypot(a, b) > 9 && moonRoad.nearest(a, b).distance > 5 && !inShot(a, b);
         let px = x + 1.9; let pz = z; const first = Math.sin(x * 78.2 + z * 37.7) * Math.PI;
         for (let i = 0; !clear(px, pz) && i < 96; i += 1) { const turn = first + (i % 12) * (Math.PI / 6); const step = 3 + Math.floor(i / 12) * 2.5; px = x + 1.9 + Math.cos(turn) * step; pz = z + Math.sin(turn) * step; }
         at.makeRotationY(Math.sin(x * 12.9898 + z * 78.233) * Math.PI).setPosition(px, surface(px, pz) - 0.05, pz);
