@@ -19,7 +19,12 @@ export const sans = () => getComputedStyle(document.documentElement).getProperty
 export const seeded = (seed: number) => () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
 
 // Value noise and fractal noise for terrain heights.
-const hash = (x: number, y: number) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+// The corners of its grid are asked for again and again as the land is built, so the last sixteen thousand are kept.
+const KEPT = 1 << 14; const keptX = new Int32Array(KEPT).fill(0x7fffffff); const keptY = new Int32Array(KEPT); const kept = new Float64Array(KEPT);
+const hash = (x: number, y: number) => {
+  const slot = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 18; if (keptX[slot] === x && keptY[slot] === y) return kept[slot];
+  const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; keptX[slot] = x; keptY[slot] = y; return (kept[slot] = s - Math.floor(s));
+};
 const noise = (x: number, y: number) => {
   const xi = Math.floor(x); const yi = Math.floor(y);
   const xf = x - xi; const yf = y - yi;

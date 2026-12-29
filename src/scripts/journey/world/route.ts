@@ -124,14 +124,15 @@ export function createLand(flats: Flat[], ridges: Ridge[], mesas: Mesa[], board:
   const groundAt = (x: number, z: number) => {
     const { distance, metres } = earthRoad.nearest(x, z);
     let mask = smoothstep(ROAD_WIDTH + 2, 26, distance);
-    for (const flat of flats) mask *= smoothstep(flat.radius * 0.75, flat.radius * 1.3, Math.hypot(x - flat.at.x, z - flat.at.z));
-    if (mask <= 0) return 0;
+    for (const flat of flats) { const dx = x - flat.at.x; const dz = z - flat.at.z; const away = dx * dx + dz * dz; if (away < (flat.radius * 1.3) ** 2) mask *= smoothstep(flat.radius * 0.75, flat.radius * 1.3, Math.sqrt(away)); }
+    const edge = 1 - smoothstep(0.36, 0.5, Math.max(Math.abs(x - board.centre.x) / board.width, Math.abs(z - board.centre.z) / board.depth));
+    if (mask <= 0 || edge <= 0) return 0;
     const weights = biomeWeights(metres);
     const amplitude = weights.reduce((sum, w, i) => sum + w * biomes[i].amplitude, 0);
     const climb = 0.2 + 0.8 * smoothstep(22, 120, distance);
     let h = (fbm(x * 0.011 + 3, z * 0.011 + 7, 4) - 0.3) * amplitude * 1.6 * climb + fbm(x * 0.05, z * 0.05, 2) * (1.6 + 2.4 * climb) + (fbm(x * 0.16, z * 0.16, 3) - 0.45) * 1.1;
     // Ridges carry gullies and shoulders: noise bends their outline and cuts into their flanks.
-    if (ridges.length) {
+    if (ridges.some((ridge) => Math.hypot(x - ridge.at.x, z - ridge.at.z) < ridge.radius * 5 + 30)) {
       const bendX = (fbm(x * 0.03 + 60, z * 0.03, 3) - 0.45) * 18; const bendZ = (fbm(x * 0.03, z * 0.03 + 60, 3) - 0.45) * 18;
       const cut = 0.78 + 0.42 * (1 - Math.abs(fbm(x * 0.045 + 21, z * 0.045 + 5, 3) * 2 - 1)) ** 2;
       for (const ridge of ridges) h += ridge.height * cut * Math.exp(-((Math.hypot(x + bendX - ridge.at.x, z + bendZ - ridge.at.z) / ridge.radius) ** 2));
@@ -139,8 +140,7 @@ export function createLand(flats: Flat[], ridges: Ridge[], mesas: Mesa[], board:
     // Badlands: low benches, and flat-topped mesas standing on them, like the coulees east of Calgary.
     const badlands = weights[3];
     if (badlands > 0 && h > 0) h = h * (1 - badlands) + (Math.floor(h / 4) * 4 + (h % 4) * 0.3) * badlands;
-    for (const mesa of mesas) h = Math.max(h, mesa.height * mesaAt(mesa, x, z) + (fbm(x * 0.09 + 5, z * 0.09, 2) - 0.45) * 1.4);
-    const edge = 1 - smoothstep(0.36, 0.5, Math.max(Math.abs(x - board.centre.x) / board.width, Math.abs(z - board.centre.z) / board.depth));
+    if (mesas.length) { const lumps = (fbm(x * 0.09 + 5, z * 0.09, 2) - 0.45) * 1.4; for (const mesa of mesas) h = Math.max(h, mesa.height * mesaAt(mesa, x, z) + lumps); }
     return Math.max(0, h) * mask * edge;
   };
   return { heightAt };
