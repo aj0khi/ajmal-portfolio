@@ -8,6 +8,7 @@ import { closeup } from './closeup';
 import { createDirector } from './director';
 import { wireExtras } from './extras';
 import type { Loader } from './loader';
+import { createBlueprint } from './blueprint';
 import { createPost } from './post';
 import { frameWatch, guessTier, tierNames, tiers, type Tier } from './quality';
 import { createScroll } from './scroll';
@@ -69,10 +70,11 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   earthScene.environment = environment; // until the first frame; also what the shaders compile with
   const scroll = createScroll(track, reducedMotion.matches);
   // No driving off until the loading screen lifts.
-  if (loader) { scroll.pause(true); loader.whenReady(() => scroll.pause(false)); }
+  if (loader) { scroll.pause(true); loader.whenReady(() => { scroll.pause(false); if (tier === 2 && scroll.state.p < 0.5) blueprint.unveil(); }); }
   const ui = createUi(root, scroll);
   wireControls(root, director.control);
   wireKiosks(document, scroll.pause);
+  const blueprint = createBlueprint(root, renderer, reducedMotion.matches);
   const extras = wireExtras(root, director, camera, canvas, scroll);
   // The cursor, for the rover's mast at the first stop. Only a hovering pointer counts.
   let pointer: { x: number; y: number } | null = null;
@@ -223,7 +225,8 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     // Shadows are redrawn every other frame below the top tier: half the cost, no visible lag.
     renderer.shadowMap.autoUpdate = tier === 2;
     if (tier === 1 && (tick += 1) % 2) renderer.shadowMap.needsUpdate = true;
-    if (post) {
+    blueprint.update(dt, p);
+    if (blueprint.cut <= 0) { /* all drawing: the photograph is hidden, so it isn't made */ } else if (post) {
       // Focus the tilt-shift between the rover and the middle of the frame, so both the rover
       // and the landmark it has stopped beside stay sharp. Eased so the band never jumps.
       let target = 0.45;
@@ -236,6 +239,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
       // A trace of the tilt-shift only: at full strength it makes the world look like a model.
       post.render(out.scene, camera, out.look, out.tilt * 0.3, focus);
     } else renderer.render(out.scene, camera);
+    blueprint.draw(out.scene, camera, [director.meadow], out.scene !== earthScene);
     if (snap) { const done = snap; snap = null; done(canvas); } // the picture only exists until this frame ends
   };
 

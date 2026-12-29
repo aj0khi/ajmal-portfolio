@@ -12,6 +12,8 @@ import HvacSimulator from '../components/HvacSimulator.astro';
 import RoverSonarSim from '../components/site/RoverSonarSim.astro';
 import PoissonExplorer from '../components/site/PoissonExplorer.astro';
 import MotorBusKiosk from '../components/site/MotorBusKiosk.astro';
+import AjmalOS from '../components/site/AjmalOS.astro';
+import Bookshelf from '../components/site/Bookshelf.astro';
 import SignatureKiosk from '../components/site/SignatureKiosk.astro';
 import { stops, trackHeight, type StopId } from '../data/journey';
 import { contact, roadmap, societies } from '../data/profile';
@@ -46,10 +48,12 @@ interface Card {
   facts?: { name: string; detail: string }[];
   link?: { href: string; label: string };
   hint?: string;
+  /** Ajmal's own words, copied from something he has posted, and where. */
+  quote?: { text: string; from: string };
 }
-const fromProject = (id: string, place: string, title = shortTitle(id)): Card => {
+const fromProject = (id: string, place: string, title = shortTitle(id), quote?: Card['quote']): Card => {
   const data = project(id);
-  return { place, title, lede: data.summary, part: data.contribution, link: data.link ? { href: data.link, label: linkLabel(data.linkLabel) } : undefined };
+  return { quote, place, title, lede: data.summary, part: data.contribution, link: data.link ? { href: data.link, label: linkLabel(data.linkLabel) } : undefined };
 };
 
 const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
@@ -67,16 +71,23 @@ const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
     lede: 'Most of my week is robotics software for two student teams, and the club that keeps us honest about security.',
     facts: societies.slice(0, 3).map(({ title, role }) => ({ name: title, detail: role }))
   },
-  waybionic: fromProject('waybionic-ground-station', 'The lab, morning', 'WayBionic ground station'),
+  waybionic: fromProject('waybionic-ground-station', 'The lab, morning', 'WayBionic ground station', { text: 'On a robot, stale data that looks current is worse than no data.', from: 'My LinkedIn' }),
   blackbox: fromProject('physical-ai-blackbox', 'The loading dock'),
   lounge: {
     place: 'The student lounge',
-    title: 'Three weekend builds',
-    lede: 'Reinforcement learning, motion controls and signed evidence, each started at a hackathon or on a weekend.',
-    facts: ['teach-to-game', 'aircade', 'proofly'].map((id) => ({ name: shortTitle(id), detail: project(id).summary }))
+    title: 'Four weekend builds',
+    lede: 'Reinforcement learning, motion controls, signed evidence and a daily quiz, each started at a hackathon or on a weekend. The old computer in the corner is this site’s first version.',
+    quote: { text: 'What if your AirPods could become a game controller?', from: 'My LinkedIn, on Aircade' },
+    facts: ['teach-to-game', 'aircade', 'proofly', 'edge-case'].map((id) => ({ name: shortTitle(id), detail: project(id).summary }))
+  },
+  lake: {
+    place: 'Valley of the Ten Peaks, off the clock',
+    title: 'The view off my banner',
+    lede: 'This is the valley across the top of my LinkedIn page, with a camp I wish were there. Sit down, take the canoe out, or go through the crate of books.',
+    quote: { text: 'Outside of code, I’m probably hiking somewhere in the Canadian Rockies.', from: 'My GitHub page' }
   },
   garage: fromProject('rover-arm-motors', "The rover team's garage, noon", 'Rover arm, one bus'),
-  mars: fromProject('autonomous-rover', 'The badlands, noon', 'The rover that noticed'),
+  mars: fromProject('autonomous-rover', 'The badlands, noon', 'The rover that noticed', { text: 'Tony Stark built his in a cave with a box of scraps. I got bored and spent a few months writing 29 pages on whether a real plasma blade could exist (lightsaber).', from: 'My LinkedIn, on the blade out in the yard' }),
   launch: {
     place: 'The launch pad, dusk',
     title: 'Where this is heading',
@@ -84,7 +95,7 @@ const cards: Record<Exclude<StopId, 'home' | 'next'>, Card> = {
     facts: roadmap.map(({ tool, skill }) => ({ name: tool, detail: skill })),
     hint: 'Keep scrolling to launch.'
   },
-  southpoint: fromProject('southpoint', 'Lunar south pole', 'Landed at the south pole')
+  southpoint: fromProject('southpoint', 'Lunar south pole', 'Landed at the south pole', { text: 'A seemingly simple question ‘Where should we land?’ opens the door to an incredible mix of science, engineering, and creativity.', from: 'My LinkedIn' })
 };
 
 // The story behind each street banner, in the banners' order. Words come from the records.
@@ -106,7 +117,7 @@ const DEG = (180 / Math.PI).toFixed(4);
     <a class="j-mark" href="/" aria-label="AK, Ajmal Khidri: back to the driveway">AK</a>
     <nav class="j-bar-links" aria-label="Site">
       <button type="button" class="j-sound" data-sound aria-pressed="false" hidden><i aria-hidden="true"><b></b><b></b><b></b></i><span>Sound off</span></button>
-      <button type="button" class="j-open" data-extras-open aria-expanded="false" aria-controls="extras" hidden>Play <b data-star-total>0/36</b></button>
+      <button type="button" class="j-open" data-extras-open aria-expanded="false" aria-controls="extras" hidden>Play <b data-star-total>0/{games.length * 3}</b></button>
       <a href="#arrival">Skip the drive</a>
       <a href={contact.resume} download>Resume</a>
     </nav>
@@ -164,6 +175,7 @@ const DEG = (180 / Math.PI).toFixed(4);
           <p class="j-place" style="--i:0">{card.place}</p>
           <h2 id={`j-${id}`} class="j-title" style="--i:1">{card.title}</h2>
           <p class="j-lede" style="--i:2">{card.lede}</p>
+          {card.quote ? <figure class="j-quote" style="--i:3"><blockquote>{card.quote.text}</blockquote><figcaption>{card.quote.from}</figcaption></figure> : null}
           {card.part ? <p class="j-part" style="--i:3"><strong>My part.</strong> {card.part}</p> : null}
           {card.facts ? (
             <ul class="j-facts" style="--i:3">{card.facts.map((fact) => <li><strong>{fact.name}</strong><span>{fact.detail}</span></li>)}</ul>
@@ -219,6 +231,7 @@ const DEG = (180 / Math.PI).toFixed(4);
               <div class="j-control-row">
                 <button type="button" class="j-chip" data-kiosk="kiosk-snake-lab">Train a policy yourself</button>
                 <button type="button" class="j-chip" data-kiosk="kiosk-signature">Sign it, then tamper with it</button>
+                <button type="button" class="j-chip" data-kiosk="kiosk-ajmalos">Boot AjmalOS</button>
               </div>
             </div>
           ) : null}
@@ -230,6 +243,15 @@ const DEG = (180 / Math.PI).toFixed(4);
               </div>
               <p class="j-note">The scoreboard shows win, draw and loss chances from a Poisson model, uncalibrated.</p>
               <button type="button" class="j-chip" data-kiosk="kiosk-poisson">Expected goals in, outcomes out</button>
+            </div>
+          ) : null}
+          {id === 'lake' ? (
+            <div class="j-controls" style="--i:4">
+              <div class="j-control-row">
+                <button type="button" class="j-chip" data-control="stars">Stay for the stars</button>
+                <button type="button" class="j-chip" data-control="canoe">Take the canoe out</button>
+                <button type="button" class="j-chip" data-kiosk="kiosk-shelf">What’s in the crate</button>
+              </div>
             </div>
           ) : null}
           {id === 'garage' ? (
@@ -266,6 +288,7 @@ const DEG = (180 / Math.PI).toFixed(4);
         <p class="j-place" style="--i:0">The end of the paving</p>
         <h2 id="j-next" class="j-title" style="--i:1">Send a transmission.</h2>
         <p class="j-lede" style="--i:2">The road past here isn't built yet. I'm looking for software and robotics internships; the fastest way to reach me is email.</p>
+        <figure class="j-quote" style="--i:3"><blockquote>I make it happen.</blockquote><figcaption>My whole LinkedIn About section</figcaption></figure>
         <div class="j-actions" style="--i:3">
           <a class="j-btn" href={`mailto:${contact.email}`} data-control="transmit">Email me</a>
           <button type="button" class="j-chip" data-explore>Drive the Moon</button>
@@ -304,12 +327,19 @@ const DEG = (180 / Math.PI).toFixed(4);
       <div class="ex-head"><h2>Things to do</h2><button type="button" class="j-chip" data-extras-close>Close</button></div>
       <h3>Sky</h3>
       <div class="ex-row" role="group" aria-label="Sky">{[['auto', 'As the road goes'], ['noon', 'Noon'], ['sunset', 'Sunset'], ['night', 'Night']].map(([mood, label]) => <button type="button" class="j-chip" data-sky={mood} aria-pressed={mood === 'auto' ? 'true' : 'false'}>{label}</button>)}</div>
-      <div class="ex-row"><button type="button" class="j-chip" data-photo-open>Take a photo</button></div>
-      <h3>Games <span data-star-total>0/36</span></h3>
+      <div class="ex-row"><button type="button" class="j-chip" data-photo-open>Take a photo</button><button type="button" class="j-chip" data-blueprint-toggle aria-pressed="false">Blueprint view <kbd>B</kbd></button></div>
+      <h3>Games <span data-star-total>0/{games.length * 3}</span></h3>
       <ul class="ex-games">{games.map((game) => <li><button type="button" data-goto-game={game.id}><strong>{game.title}</strong><span>{game.from}</span><i class="j-stars" data-stars={game.id}></i></button></li>)}</ul>
       <h3>Finds</h3>
       <ul class="ex-finds">{Object.entries(finds).map(([id, label]) => <li data-find={id}>{label}</li>)}<li data-find="rocks">Find ten moon rocks <span data-find-rocks></span></li></ul>
     </aside>
+
+    <!-- The blueprint view (blueprint.ts): Ajmal's LinkedIn banner, as a way of seeing the place. -->
+    <div class="bp" data-blueprint inert>
+      <div class="bp-line" role="slider" tabindex="0" aria-label="Where the photograph ends and the drawing begins" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="100" aria-valuenow="46"><i aria-hidden="true"></i></div>
+      <div class="bp-side"><dl class="bp-block"><div class="bp-name"><dt>Drawn by</dt><dd>A. Khidri</dd></div><div class="bp-craft"><dt>Trade</dt><dd>Robotics · C++ · Python · ROS2</dd></div><div><dt>Dwg</dt><dd data-bp="sheet">AK-000</dd></div><div><dt>Loc</dt><dd data-bp="where">YYC</dd></div><div><dt>Scale</dt><dd>NTS</dd></div><div class="bp-bar"><dt>View</dt><dd><i aria-hidden="true"></i><span data-bp="bar"></span></dd></div></dl>
+      <button type="button" class="bp-close" data-blueprint-toggle aria-pressed="false">Back to colour</button></div>
+    </div>
 
     <!-- Photo mode: drag to frame it, then keep the picture. -->
     <div class="ph" data-photo inert>
@@ -384,6 +414,8 @@ const DEG = (180 / Math.PI).toFixed(4);
       </div>
     </dialog>
   ))}
+  <dialog class="kiosk kiosk-wide" id="kiosk-ajmalos" aria-label="AjmalOS, this site’s first version" data-lenis-prevent><button type="button" class="kiosk-close" data-kiosk-close>Close</button><AjmalOS /></dialog>
+  <dialog class="kiosk" id="kiosk-shelf" aria-label="In the crate" data-lenis-prevent><button type="button" class="kiosk-close" data-kiosk-close>Close</button><Bookshelf /></dialog>
   <dialog class="kiosk" id="kiosk-hvac" aria-label="Comfort, calculated" data-lenis-prevent><button type="button" class="kiosk-close" data-kiosk-close>Close</button><div class="instrument-wrap"><HvacSimulator /></div></dialog>
   <dialog class="kiosk" id="kiosk-stale-lab" aria-label="When fresh data goes stale" data-lenis-prevent><button type="button" class="kiosk-close" data-kiosk-close>Close</button><div class="instrument-wrap"><StaleStateLab /></div></dialog>
   <dialog class="kiosk" id="kiosk-hash-chain" aria-label="Change one record" data-lenis-prevent><button type="button" class="kiosk-close" data-kiosk-close>Close</button><div class="instrument-wrap"><BlackBoxDemo /></div></dialog>

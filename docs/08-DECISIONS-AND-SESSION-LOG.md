@@ -275,3 +275,18 @@ Ajmal asked for a more vibrant palette everywhere ("make a red red, yellow yello
 - **Phone cards** have a taller shade; two place labels had dropped to 3.8:1 over the new colours.
 - **On Ajmal's laptop** (medium, tab in view throughout): about 50 fps at the first stop, Chinook Clean and the pitch. The new props cost about 1 ms a frame. Readings taken while he used another window were thrown out.
 - **Checked:** all twelve games by bot, text contrast of 4.5:1 or better at the stops sampled on desktop and phone sizes, no bad frames in the scan.
+
+## 2026-12-28 — Making it Ajmal's: the Ten Peaks, the blueprint, AjmalOS
+
+Ajmal asked for the site to feel like him, using his public pages. Sources: his GitHub README, LinkedIn profile, banner and posts, Devpost, the public `megabyte-hackathon` repository, and this repository's own history. The books, the hiking details on the trail sign and the fantasy-basketball lines come from what he has told Claude, not from a public page.
+
+- **New stop, Ten Peaks** (`world/lake.ts`, `lake` in `data/journey.ts`): the valley in his LinkedIn banner. Ten layered peaks, a lake that mirrors them and the forest in its shader (no second render), a camp, two red chairs with a night sky, a canoe to take out, and the banner's "Triangulation pt. 01" on the highest summit. Downtown is hidden from here on, or it would stand in the lake.
+- **Blueprint view** (`blueprint.ts`, key B): the banner's photograph-into-drawing as a way of seeing the whole trip. Lines come from the depth of the picture, contours from the height of each point. The divider drags and takes arrow keys; at full drawing the photograph isn't rendered at all. The opening sweep plays once on the top tier and never with reduced motion. The lake keeps its banner number, AK-008.
+- **AjmalOS** (`components/site/AjmalOS.astro`): the September desktop, rebuilt small on an old computer in the arcade, with the original icons and wording. The Recycle Bin holds the site's earlier versions; dates are from git.
+- **Three games:** Driveway shootaround (`world/hoop.ts`), Skip a stone (in `world/lake.ts`; the 20 degree angle is the published result), and edge_case on a fifth cabinet, with the project's own prompts, popularity counts, scoring and layers. It was built with Farhad Alizada and its record says so.
+- **His own words** on the cards (`quote` in `index.astro`), copied exactly, each with where he wrote it. A box of scraps stands beside the blade.
+- **The bookshelf** lives in `data/shelf.ts`. It says what each book is, not what he thought of it.
+- **Faster arcade:** cabinet screens take turns redrawing when nobody is playing, and no longer rebuild smaller copies of themselves each time.
+- **Phones:** the shade behind a card now follows the card's height.
+- **Left out on purpose:** anything personal beyond hobbies, and project ideas he hasn't built or announced.
+- **Checked:** all fifteen games by bot, contrast of 4.5:1 or better at all fifteen stops on a phone size and at seven on desktop, every card fits from 1280 × 720 up and at 390 × 844, no bad frames in the scan.

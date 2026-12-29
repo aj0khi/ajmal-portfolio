@@ -191,3 +191,57 @@ html.is-photo .journey { touch-action: none; cursor: grab; }
 .ph-shutter:active { transform: scale(0.88); }
 @media (max-width: 760px) { .j-sound span, .gl .j-bar-links a[href='#arrival'] { display: none; } .gl .j-bar .j-bar-links { gap: 1.1rem; padding: 0.55rem 0.8rem; } }
 @media (prefers-reduced-motion: reduce) { .g-top, .g-card, .g-stars svg.is-won { animation: none; } .gl .journey:not(.is-static) .ex { transition: none; } }
+
+/* Blueprint view: the drawing is on the canvas; this is its divider and its title block. */
+.bp { display: none; }
+.gl .journey:not(.is-static) .bp { display: block; position: fixed; inset: 0; z-index: 12; visibility: hidden; pointer-events: none; font-family: var(--mono); color: #eaf4ff; }
+.gl .journey:not(.is-static) .bp[data-on] { visibility: visible; }
+.bp-line { position: absolute; top: 0; bottom: 0; left: var(--cut, 100%); width: 2.75rem; margin-left: -1.375rem; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+.bp-line::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 14px rgba(160, 210, 255, 0.9); }
+.bp-line i { position: absolute; top: 50%; left: 50%; width: 2.5rem; height: 2.5rem; margin: -1.25rem; background: #0a3b8c; border: 2px solid #fff; border-radius: 50%; transition: transform 200ms var(--ease); }
+.bp-line i::before, .bp-line i::after { content: ''; position: absolute; top: 50%; width: 0.5rem; height: 0.5rem; margin-top: -0.29rem; border: solid #fff; border-width: 2px 0 0 2px; }
+.bp-line i::before { left: 0.45rem; transform: rotate(-45deg); }
+.bp-line i::after { right: 0.45rem; transform: rotate(135deg); }
+.bp-line:hover i, .bp-line:focus-visible i { transform: scale(1.12); }
+.bp-line:focus-visible { outline: none; }
+.bp-line:focus-visible i { box-shadow: 0 0 0 4px var(--tag); }
+.bp:not([inert]) .bp-block, .bp:not([inert]) .bp-close { opacity: 1; }
+.bp-block, .bp-close { opacity: 0; transition: opacity 300ms var(--ease); }
+.bp-side { position: absolute; right: var(--gutter); top: 5.25rem; display: grid; justify-items: end; gap: 0.7rem; }
+.bp-block { display: grid; grid-template-columns: repeat(3, auto); margin: 0; background: rgba(6, 44, 118, 0.86); border: 1.5px solid #dcecff; font-size: 0.72rem; }
+.bp-block div { padding: 0.35rem 0.7rem 0.4rem; border-right: 1px solid rgba(220, 236, 255, 0.55); }
+.bp-block div:last-child { border-right: 0; }
+.bp-block .bp-name, .bp-block .bp-craft { grid-column: 1 / -1; border-right: 0; border-bottom: 1px solid rgba(220, 236, 255, 0.55); }
+.bp-block .bp-name dd { font-size: 1rem; letter-spacing: 0.08em; }
+.bp-block dt { font-size: 0.6rem; letter-spacing: 0.06em; text-transform: uppercase; color: #bcd8ff; }
+.bp-block .bp-craft dt, .bp-block .bp-name dt, .bp-block .bp-bar dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.bp-block dd { margin: 0; text-transform: uppercase; white-space: nowrap; }
+.bp-block .bp-bar { grid-column: 1 / -1; border-top: 1px solid rgba(220, 236, 255, 0.55); font-size: 0.66rem; }
+.bp-bar i { display: block; height: 0.42rem; margin-bottom: 0.3rem; border: 1.5px solid #fff; border-top: 0; background: linear-gradient(90deg, #fff 25%, transparent 25% 50%, #fff 50% 75%, transparent 75%) 0 100% / 100% 3px no-repeat; }
+.bp-close { padding: 0.5rem 0.9rem; color: #fff; background: #0a3b8c; border: 1.5px solid #dcecff; font: 500 0.8rem var(--sans); cursor: pointer; pointer-events: auto; }
+.bp-close:hover { background: #1450b0; }
+.bp-close:focus-visible { outline: 3px solid var(--tag); outline-offset: 2px; }
+.ex kbd { margin-left: 0.35rem; padding: 0 0.32rem; font: 500 0.75em var(--mono); border: 1px solid currentColor; border-radius: 3px; }
+@media (max-width: 899px), (orientation: portrait) {
+  .bp-side { right: 1rem; top: 4.5rem; }
+  .bp-block { font-size: 0.62rem; }
+  .bp-block .bp-craft { display: none; }
+}
+/* A game needs the whole screen: only the line stays. */
+.is-playing .bp-block, .is-playing .bp-close { display: none; }
+
+/* Ajmal's own words, with where he wrote them. */
+.j-quote { display: grid; gap: 0.3rem; max-width: 31rem; margin: 1.1rem 0 0; padding-left: 0.95rem; border-left: 3px solid var(--sodium); }
+.j-quote blockquote { margin: 0; font: italic 500 1.02rem/1.45 var(--sans); color: #fff; }
+.j-quote blockquote::before { content: '\201C'; }
+.j-quote blockquote::after { content: '\201D'; }
+.j-quote figcaption { font: 500 0.82rem var(--sans); color: var(--sodium); }
+/* The arcade's card has the most on it, so its list is names only; the details are in the games. */
+.gl .journey:not(.is-static) [data-card='lounge'] .j-facts span { display: none; }
+.gl .journey:not(.is-static) [data-card='lounge'] .j-facts { gap: 0.4rem; }
+/* Where a card also carries sliders, a small screen keeps the controls and drops the quote. */
+@media (max-width: 899px), (orientation: portrait), (max-height: 760px) {
+  .gl .journey:not(.is-static) :is([data-card='waybionic'], [data-card='southpoint'], [data-card='soccer']) .j-quote, .gl .journey:not(.is-static) [data-card='lounge'] .j-facts { display: none; }
+  .gl .journey:not(.is-static) [data-card='mars'] .j-quote blockquote { font-size: 0.95rem; }
+}
+@media (max-width: 899px), (orientation: portrait) { .gl .journey:not(.is-static) [data-card='lounge'] .j-quote { display: none; } }

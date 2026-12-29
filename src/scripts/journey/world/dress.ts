@@ -6,7 +6,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { display, seeded } from '../util';
 
 /** Collects shapes with a colour each; `mesh()` bakes them into one. */
-class Kit {
+export class Kit {
   private parts: THREE.BufferGeometry[] = [];
   private matrix = new THREE.Matrix4(); private turn = new THREE.Quaternion(); private euler = new THREE.Euler();
   base = new THREE.Matrix4();

@@ -85,7 +85,7 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
   addEventListener('journey:open', (event) => {
     const dialog = document.getElementById((event as CustomEvent<string>).detail) as HTMLDialogElement | null;
     if (!dialog || dialog.open) return;
-    sound.play('cloth'); log.did('banner');
+    sound.play(dialog.id === 'kiosk-ajmalos' ? 'radio' : 'cloth'); if (dialog.id.startsWith('team-')) log.did('banner'); 
     dialog.showModal();
     pause(true); // wireKiosks lets go again when it closes
   });
@@ -99,7 +99,7 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
     if (game.total === shownStars) return; const first = shownStars < 0; shownStars = game.total;
     starRows.forEach((row) => { const n = game.stars(row.dataset.stars!); row.innerHTML = [0, 1, 2].map((i) => (i < n ? '<b></b>' : '<i></i>')).join(''); });
     totals.forEach((total) => { total.textContent = `${shownStars}/${GAMES.length * 3}`; });
-    if (!first && shownStars === GAMES.length * 3) say('All 36 stars. That is the whole road, mastered.');
+    if (!first && shownStars === GAMES.length * 3) say(`All ${GAMES.length * 3} stars. That is the whole road, mastered.`);
   };
   game.watch(tallyStars); tallyStars();
   const launch = (id: GameId) => {
@@ -131,7 +131,12 @@ export function wireExtras(root: HTMLElement, director: Director, camera: THREE.
   panel?.setAttribute('data-lenis-prevent', '');
   addEventListener('keydown', (event) => { if (event.key === 'Escape' && panel?.classList.contains('is-open')) { event.stopImmediatePropagation(); drawer(false); } }, { capture: true });
   const skies = [...document.querySelectorAll<HTMLElement>('[data-sky]')];
+  { const old = document.querySelector<HTMLDialogElement>('#kiosk-ajmalos'); if (old) new MutationObserver(() => { if (old.open) log.did('ajmalos'); }).observe(old, { attributes: true, attributeFilter: ['open'] }); }
+  // A place can borrow the sky (night, from the chairs at the lake) and give it back.
+  let lent: string | null = null;
+  addEventListener('journey:sky', (event) => { const want = (event as CustomEvent<string>).detail; const { state } = director.sky; if (want === 'back') { if (lent !== null) state.mood = lent as 'auto'; lent = null; } else if (state.mood !== want) { lent = state.mood; state.mood = want as 'auto'; } skies.forEach((chip) => chip.setAttribute('aria-pressed', String(chip.dataset.sky === state.mood))); });
   skies.forEach((chip) => chip.addEventListener('click', () => {
+    lent = null;
     director.sky.state.mood = chip.dataset.sky as 'auto'; skies.forEach((other) => other.setAttribute('aria-pressed', String(other === chip))); sound.play('radio');
     if (chip.dataset.sky === 'night') { log.did('night'); say('Night. Look up: the northern lights are out.'); }
   }));

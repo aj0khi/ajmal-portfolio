@@ -1,0 +1,195 @@
+---
+// AjmalOS, rebuilt. The first version of this site (September to November 2026) was a made-up 2000s
+// desktop; this is a working corner of it, opened from the old computer in the arcade. The icons and
+// the wording of the boot screen, the file explorer and the terminal are the original's.
+import { getCollection } from 'astro:content';
+import { stops } from '../../data/journey';
+import { contact, roadmap } from '../../data/profile';
+import { paper, portrait } from '../../data/identity';
+
+const files = (await getCollection('projects')).sort((a, b) => a.data.order - b.data.order).map(({ data }) => data);
+const icons = [['work', 'My Work', 'portfolio'], ['about', 'About Aj', 'about'], ['notes', 'Notes', 'notes'], ['blade', 'Lightsaber', 'research'], ['terminal', 'Terminal', 'terminal'], ['bin', 'Recycle Bin', 'recycle']];
+const pillars = [['01 / PHYSICAL', 'Systems that move.', 'ROS2, hardware integration, and controlled motion.'], ['02 / EVIDENCE', 'Systems that explain.', 'Diagnostics, stale-state handling, and verifiable records.'], ['03 / DELIVERY', 'Systems that ship.', 'Websites, client workflows, and practical software.']];
+// Copied word for word from Ajmal's own LinkedIn posts.
+const notes = [
+  ['On stale data', 'On a robot, stale data that looks current is worse than no data.'],
+  ['On AirPods', 'What if your AirPods could become a game controller?'],
+  ['On this desktop', 'I wanted it to feel like digging through someones hard drive instead of scrolling a landing page.'],
+  ['On the parts that don’t work', 'If you find one that doesn’t work the way you think it should trust me I probably know.']
+];
+const bin = [
+  ['ROBOT_PET.EXE', 'A little robot that lived on the desktop. Added and deleted on the same day, October 8.', 'The robot has moved on. It’s driving the road outside.'],
+  ['AERO_EXPLORER', 'An island you walked around with WASD. October 17.', 'Island not found.'],
+  ['WORKCELL', 'A robot work cell at night, all safety tape. Built and replaced on November 18.', 'It had one good day. Let it rest.'],
+  ['THE_COLLECTION', 'A museum you scrolled through, one room per project. Replaced by this road.', 'Not enough disk space. The Moon took all of it.']
+];
+const commands = {
+  help: 'whoami   about   ls   projects   roadmap   history   neofetch   contact   cd <place>   clear   exit',
+  whoami: 'I make it happen.',
+  about: 'Ajmal Khidri / CS @ UCalgary / robotics + software systems',
+  ls: 'projects/  notes/  lightsaber.pdf  README.txt',
+  projects: files.map((file) => file.title.split(' — ')[0]).join('  ·  '),
+  roadmap: roadmap.map((step) => `${step.tool} (${step.state})`).join('\n'),
+  history: '1  AjmalOS\n2  Aero Explorer\n3  Workcell\n4  The Collection\n5  Driveway to the Moon   <- you are here',
+  neofetch: 'AJMALOS\nOS: portfolio workstation\nFocus: robotics + software\nStatus: building',
+  contact: `${contact.email}  |  github.com/aj0khi  |  linkedin.com/in/ajmal-khidri`,
+  pwd: '/home/aj',
+  'cat readme.txt': 'I like building systems that move, explain themselves, and make it into the real world.',
+  'sudo make it happen': 'Already on it.'
+};
+const places = Object.fromEntries(stops.map((stop, i) => [stop.id, i]));
+---
+
+<div class="aos" data-aos data-commands={JSON.stringify(commands)} data-places={JSON.stringify(places)}>
+  <button type="button" class="aos-boot" data-aos-boot><strong>AJMALOS</strong><span data-aos-stage>CHECKING LOCAL ARCHIVE...</span><i aria-hidden="true"></i><small>PRESS ANY KEY TO SKIP</small></button>
+  <div class="aos-desk" data-aos-desk>
+    <ul class="aos-icons">{icons.map(([id, label, icon]) => <li><button type="button" data-aos-open={id}><img src={`/icons/os/${icon}.svg`} alt="" width="44" height="44" loading="lazy" />{label}</button></li>)}<li><a href={contact.resume} download><img src="/icons/os/resume.svg" alt="" width="44" height="44" loading="lazy" />Resume</a></li></ul>
+
+    <section class="aos-win" data-aos-win="work" aria-label="My Work" style="--x:23%;--y:5%;--w:72%;--h:80%">
+      <header><span>MY WORK / FILE EXPLORER</span><button type="button" data-aos-close aria-label="Close My Work">×</button></header>
+      <div class="aos-body">
+        <h2>Things I have <em>built or touched.</em></h2>
+        <ul class="aos-pillars">{pillars.map(([tag, title, text]) => <li><small>{tag}</small><strong>{title}</strong><span>{text}</span></li>)}</ul>
+        <ul class="aos-files">{files.map((file, i) => <li><small>{String(i + 1).padStart(2, '0')} / {file.status}</small><strong>{file.title.split(' — ')[0]}</strong><span>{file.summary}</span>{file.link ? <a href={file.link} target="_blank" rel="noreferrer">Open</a> : null}</li>)}</ul>
+      </div>
+    </section>
+
+    <section class="aos-win" data-aos-win="about" aria-label="About Aj" hidden style="--x:30%;--y:14%;--w:52%;--h:56%">
+      <header><span>ABOUT AJ</span><button type="button" data-aos-close aria-label="Close About Aj">×</button></header>
+      <div class="aos-body aos-about"><img src={portrait.src} alt="Ajmal Khidri" width="120" height="120" loading="lazy" /><div><h2><em>I make it happen.</em></h2><p>That’s my whole LinkedIn About section. The longer version is that I like building systems that move, explain themselves, and make it into the real world.</p><p>Computer Science at the University of Calgary. Outside of code, I’m probably hiking somewhere in the Canadian Rockies.</p></div></div>
+    </section>
+
+    <section class="aos-win" data-aos-win="notes" aria-label="Notes" hidden style="--x:27%;--y:9%;--w:58%;--h:70%">
+      <header><span>NOTES / THINGS I’VE POSTED</span><button type="button" data-aos-close aria-label="Close Notes">×</button></header>
+      <div class="aos-body aos-notes">{notes.map(([about, words]) => <figure><figcaption>{about}</figcaption><blockquote>{words}</blockquote></figure>)}</div>
+    </section>
+
+    <section class="aos-win" data-aos-win="blade" aria-label="Lightsaber" hidden style="--x:33%;--y:12%;--w:54%;--h:64%">
+      <header><span>LIGHTSABER.PDF</span><button type="button" data-aos-close aria-label="Close Lightsaber">×</button></header>
+      <div class="aos-body"><h2>Could a real one <em>exist?</em></h2><blockquote>Tony Stark built his in a cave with a box of scraps. I got bored and spent a few months writing 29 pages on whether a real plasma blade could exist (lightsaber).</blockquote><p>The paper is a feasibility study. Nobody has built one, me included.</p><p class="aos-links"><a href={paper.doi} target="_blank" rel="noreferrer">Read it on Zenodo</a><a href={paper.pdf}>PDF</a></p></div>
+    </section>
+
+    <section class="aos-win" data-aos-win="bin" aria-label="Recycle Bin" hidden style="--x:26%;--y:16%;--w:60%;--h:66%">
+      <header><span>RECYCLE BIN</span><button type="button" data-aos-close aria-label="Close Recycle Bin">×</button></header>
+      <div class="aos-body"><h2>Everything this site <em>used to be.</em></h2><p class="aos-said" data-aos-said role="status">Four items.</p><ul class="aos-bin">{bin.map(([name, what, answer]) => <li><strong>{name}</strong><span>{what}</span><button type="button" data-aos-restore={answer}>Restore</button></li>)}</ul></div>
+    </section>
+
+    <section class="aos-win aos-term" data-aos-win="terminal" aria-label="Terminal" hidden style="--x:20%;--y:22%;--w:64%;--h:60%">
+      <header><span>TERMINAL / AJMALOS</span><button type="button" data-aos-close aria-label="Close Terminal">×</button></header>
+      <div class="aos-body" data-aos-scroll><pre data-aos-out aria-live="polite">AJMALOS TERMINAL v1.0
+Last login: local archive
+Type help for available commands.</pre><form data-aos-form><label for="aos-in">ajmal@workstation:~$</label><input id="aos-in" autocomplete="off" autocapitalize="off" spellcheck="false" /></form></div>
+    </section>
+  </div>
+  <div class="aos-bar"><button type="button" data-aos-open="work">START</button><span class="aos-tasks" data-aos-tasks></span><time data-aos-clock></time></div>
+</div>
+
+<style>
+  .aos { position: relative; display: grid; grid-template-rows: 1fr auto; height: min(44rem, calc(100svh - 7rem)); overflow: hidden; color: #161a22; background: #008080; border: clamp(10px, 2.2vw, 26px) solid #d5ccb2; border-radius: 1.4rem 1.4rem 1.9rem 1.9rem; box-shadow: inset 0 0 0 3px #8d8468, inset 0 0 60px rgba(0, 20, 20, 0.6), 0 30px 80px rgba(0, 0, 0, 0.6); font: 400 0.9rem/1.45 Tahoma, Verdana, sans-serif; }
+  .aos::after { content: ''; position: absolute; inset: 0; z-index: 90; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.07) 0 1px, transparent 1px 3px), radial-gradient(ellipse at center, transparent 62%, rgba(0, 0, 0, 0.32)); }
+  .aos button, .aos a, .aos input { font: inherit; }
+  .aos :focus-visible { outline: 2px dotted #000; outline-offset: 2px; }
+  .aos-boot { position: absolute; inset: 0; z-index: 80; display: grid; place-content: center; justify-items: center; gap: 0.9rem; color: #c9dfaa; background: #1a2520; border: 0; cursor: pointer; font-family: var(--mono), monospace !important; }
+  .aos-boot[hidden] { display: none; }
+  .aos-boot strong { font-size: clamp(2rem, 6vw, 3.6rem); letter-spacing: 0.16em; color: #b3c893; }
+  .aos-boot i { position: relative; overflow: hidden; width: min(16rem, 50vw); height: 0.45rem; background: #53645b; }
+  .aos-boot i::after { content: ''; position: absolute; inset: 0; background: #5fb0c6; transform-origin: left; animation: aos-load 2.1s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .aos-boot small { color: #a9bdb8; }
+  @keyframes aos-load { from { transform: scaleX(0); } }
+  .aos-desk { position: relative; overflow: hidden; }
+  .aos-icons { display: grid; gap: 0.35rem; width: 6.4rem; margin: 0; padding: 0.7rem 0.4rem; list-style: none; max-height: 100%; overflow: auto; scrollbar-width: none; }
+  .aos-icons button, .aos-icons a { display: grid; justify-items: center; gap: 0.15rem; width: 100%; padding: 0.25rem; color: #fff; background: transparent; border: 1px solid transparent; text-align: center; text-decoration: none; cursor: pointer; font-size: 0.82rem; text-shadow: 1px 1px #003c3c; }
+  .aos-icons button:hover, .aos-icons a:hover, .aos-icons :focus-visible { background: #000080; border: 1px dotted #fff; outline: none; }
+  .aos-icons img { width: 2.75rem; height: 2.75rem; }
+  .aos-win { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); display: flex; flex-direction: column; background: #c6c6c6; border: 2px solid; border-color: #fff #404040 #404040 #fff; box-shadow: 4px 5px 0 rgba(0, 0, 0, 0.3); }
+  .aos-win[hidden] { display: none; }
+  .aos-win header { display: flex; align-items: center; justify-content: space-between; padding: 0.2rem 0.25rem 0.2rem 0.5rem; color: #fff; background: #5d6680; font-weight: 700; font-size: 0.82rem; cursor: move; touch-action: none; user-select: none; }
+  .aos-win.is-front header { background: linear-gradient(90deg, #000080, #1c6cc4); }
+  .aos-win header button { width: 1.5rem; height: 1.4rem; padding: 0; line-height: 1; color: #000; background: #c6c6c6; border: 2px solid; border-color: #fff #404040 #404040 #fff; cursor: pointer; }
+  .aos-body { flex: 1; overflow: auto; margin: 3px; padding: clamp(0.8rem, 2vw, 1.5rem); background: #fff; border: 2px solid; border-color: #808080 #fff #fff #808080; overscroll-behavior: contain; }
+  .aos-body h2 { margin: 0 0 1rem; font: 700 clamp(1.5rem, 3.4vw, 2.3rem)/1.05 'Times New Roman', Georgia, serif; color: #111; }
+  .aos-body h2 em { display: block; color: #000080; }
+  .aos-body p { margin: 0 0 0.8rem; }
+  .aos-body a { color: #0000c4; }
+  .aos-pillars { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 0.6rem; margin: 0 0 1.2rem; padding: 0; list-style: none; }
+  .aos-pillars li { display: grid; gap: 0.35rem; align-content: start; padding: 0.8rem; background: #f1ebcf; border: 1px solid #a09870; }
+  .aos-pillars li:first-child { color: #fff; background: #1f5868; border-color: #123c48; }
+  .aos-pillars strong { font: 700 1.3rem/1.05 'Times New Roman', Georgia, serif; }
+  .aos-body small { font: 500 0.72rem var(--mono), monospace; }
+  .aos-files, .aos-bin { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border-top: 1px solid #9a9a9a; }
+  .aos-files li { display: grid; grid-template-columns: 9.5rem 12rem 1fr auto; gap: 0.8rem; align-items: baseline; padding: 0.55rem 0.2rem; border-bottom: 1px solid #c9c9c9; }
+  .aos-bin li { display: grid; grid-template-columns: 10.5rem 1fr auto; gap: 0.8rem; align-items: center; padding: 0.6rem 0.2rem; border-bottom: 1px solid #c9c9c9; }
+  .aos-bin strong { font: 600 0.85rem var(--mono), monospace; }
+  .aos-bin button { padding: 0.3rem 0.8rem; color: #000; background: #c6c6c6; border: 2px solid; border-color: #fff #404040 #404040 #fff; cursor: pointer; }
+  .aos-said { min-height: 1.5em; color: #a01010; font-weight: 700; }
+  .aos-about { display: grid; grid-template-columns: auto 1fr; gap: 1.3rem; align-items: start; }
+  .aos-about img { width: 7.5rem; height: 7.5rem; object-fit: cover; border: 2px solid; border-color: #808080 #fff #fff #808080; }
+  .aos-notes { display: grid; gap: 0.8rem; align-content: start; background: #fff7c4; }
+  .aos-notes figure { margin: 0; padding: 0 0 0.8rem; border-bottom: 1px dashed #b0a254; }
+  .aos-notes figcaption { font-weight: 700; font-size: 0.82rem; color: #6a5200; }
+  .aos-body blockquote { margin: 0.2rem 0 0; font: 400 1.18rem/1.4 'Times New Roman', Georgia, serif; }
+  .aos-body > blockquote { margin: 0 0 1rem; padding-left: 0.9rem; border-left: 4px solid #000080; }
+  .aos-links { display: flex; gap: 1.2rem; }
+  .aos-term .aos-body { color: #b8f5b0; background: #0b100c; font: 500 0.88rem/1.5 var(--mono), monospace; }
+  .aos-term pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .aos-term form { display: flex; gap: 0.6rem; }
+  .aos-term input { flex: 1; min-width: 0; padding: 0; color: #fff; background: transparent; border: 0; outline: none; font: inherit; }
+  .aos-term form:focus-within label { color: #fff; }
+  .aos-bar { position: relative; z-index: 70; display: flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.35rem; background: #c6c6c6; border-top: 2px solid #fff; }
+  .aos-bar button { padding: 0.25rem 0.8rem; color: #000; background: #c6c6c6; border: 2px solid; border-color: #fff #404040 #404040 #fff; cursor: pointer; font-weight: 700; font-size: 0.82rem; }
+  .aos-tasks { display: flex; flex: 1; gap: 0.3rem; overflow: hidden; }
+  .aos-tasks :global(button) { overflow: hidden; max-width: 9rem; padding: 0.25rem 0.6rem; color: #000; background: #c6c6c6; border: 2px solid; border-color: #fff #404040 #404040 #fff; font-size: 0.8rem; white-space: nowrap; text-overflow: ellipsis; cursor: pointer; }
+  .aos-tasks :global(button.is-front) { background: #e6e6e6; border-color: #404040 #fff #fff #404040; }
+  .aos-bar time { padding: 0.25rem 0.6rem; border: 2px solid; border-color: #808080 #fff #fff #808080; font-size: 0.82rem; }
+  @media (max-width: 899px) {
+    .aos-win { left: 2%; top: 1%; width: 96%; height: calc(100% - 10.6rem); }
+    .aos-icons { grid-template-columns: repeat(4, 1fr); width: auto; position: absolute; inset: auto 0 0; padding: 0.2rem; }
+    .aos-pillars { grid-template-columns: 1fr; }
+    .aos-files li, .aos-bin li { grid-template-columns: 1fr auto; gap: 0.3rem 0.8rem; }
+    .aos-files li small, .aos-files li span, .aos-bin span { grid-column: 1 / -1; }
+    .aos-about { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .aos-boot i::after { animation: none; } }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-aos]').forEach((os) => {
+    const find = <T extends HTMLElement>(what: string) => os.querySelector<T>(what)!; const all = [...os.querySelectorAll<HTMLElement>('[data-aos-win]')];
+    const dialog = os.closest('dialog'); const boot = find('[data-aos-boot]'); const stage = find('[data-aos-stage]'); const tasks = find('[data-aos-tasks]'); const clock = find('[data-aos-clock]'); const desk = find('[data-aos-desk]');
+    const quick = matchMedia('(prefers-reduced-motion: reduce)').matches; let order: string[] = ['work']; let timers: number[] = [];
+    const paint = () => {
+      all.forEach((win) => { const at = order.indexOf(win.dataset.aosWin!); win.hidden = at < 0; win.style.zIndex = String(10 + at); win.classList.toggle('is-front', at >= 0 && at === order.length - 1); });
+      tasks.replaceChildren(...all.filter((win) => !win.hidden).map((win) => { const button = document.createElement('button'); button.type = 'button'; button.textContent = win.getAttribute('aria-label'); button.className = win.classList.contains('is-front') ? 'is-front' : ''; button.addEventListener('click', () => open(win.dataset.aosWin!)); return button; }));
+    };
+    const open = (id: string) => { order = [...order.filter((other) => other !== id), id]; paint(); if (id === 'terminal') find<HTMLInputElement>('#aos-in').focus(); };
+    os.querySelectorAll<HTMLElement>('[data-aos-open]').forEach((button) => button.addEventListener('click', () => open(button.dataset.aosOpen!)));
+    all.forEach((win) => {
+      const id = win.dataset.aosWin!; win.querySelector('[data-aos-close]')!.addEventListener('click', () => { order = order.filter((other) => other !== id); paint(); }); win.addEventListener('pointerdown', () => { if (order.at(-1) !== id && order.includes(id)) open(id); });
+      const bar = win.querySelector<HTMLElement>('header')!; let from: { x: number; y: number; left: number; top: number } | null = null;
+      bar.addEventListener('pointerdown', (event) => { if ((event.target as HTMLElement).closest('button')) return; from = { x: event.clientX, y: event.clientY, left: win.offsetLeft, top: win.offsetTop }; bar.setPointerCapture(event.pointerId); });
+      bar.addEventListener('pointermove', (event) => { if (!from) return; win.style.left = `${Math.min(desk.clientWidth - 90, Math.max(60 - win.offsetWidth, from.left + event.clientX - from.x))}px`; win.style.top = `${Math.min(desk.clientHeight - 34, Math.max(0, from.top + event.clientY - from.y))}px`; });
+      ['pointerup', 'pointercancel'].forEach((name) => bar.addEventListener(name, () => { from = null; }));
+    });
+    const said = find('[data-aos-said]'); os.querySelectorAll<HTMLElement>('[data-aos-restore]').forEach((button) => button.addEventListener('click', () => { said.textContent = button.dataset.aosRestore!; }));
+
+    const commands = JSON.parse(os.dataset.commands!) as Record<string, string>; const places = JSON.parse(os.dataset.places!) as Record<string, number>; const out = find('[data-aos-out]'); const input = find<HTMLInputElement>('#aos-in'); const past: string[] = []; let at = 0;
+    find<HTMLFormElement>('[data-aos-form]').addEventListener('submit', (event) => {
+      event.preventDefault(); const typed = input.value.trim(); const command = typed.toLowerCase().replace(/\s+/g, ' '); input.value = ''; if (!command) return; past.push(typed); at = past.length;
+      if (command === 'clear') { out.textContent = ''; return; } if (command === 'exit') { dialog?.querySelector<HTMLElement>('[data-kiosk-close]')?.click(); return; }
+      let answer = commands[command]; const [verb, place] = command.split(' ');
+      if (verb === 'cd') { if (place && place in places) { answer = `Driving to ${place}.`; window.setTimeout(() => { if (dialog) { dialog.addEventListener('close', () => window.setTimeout(() => document.querySelector<HTMLElement>(`[data-go="${places[place]}"]`)?.click(), 80), { once: true }); dialog.querySelector<HTMLElement>('[data-kiosk-close]')?.click(); } }, 700); } else answer = `Places: ${Object.keys(places).join('  ')}`; }
+      if (verb === 'sudo' && !answer) answer = 'ajmal is not in the sudoers file. He owns the machine, so this is embarrassing.';
+      out.textContent += `\najmal@workstation:~$ ${typed}\n${answer ?? `${command}: command not found. Type help.`}`; const scroll = find('[data-aos-scroll]'); scroll.scrollTop = scroll.scrollHeight;
+    });
+    input.addEventListener('keydown', (event) => { if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return; at = Math.max(0, Math.min(past.length, at + (event.key === 'ArrowUp' ? -1 : 1))); input.value = past[at] ?? ''; event.preventDefault(); });
+    find('.aos-term').addEventListener('click', () => { if (!getSelection()?.toString()) input.focus(); });
+
+    const tell = () => { clock.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
+    const up = () => { timers.forEach((timer) => clearTimeout(timer)); timers = []; const mine = boot.contains(document.activeElement); boot.hidden = true; if (mine) find<HTMLElement>('[data-aos-open]').focus(); };
+    const start = () => { tell(); if (quick) { boot.hidden = true; return; } boot.hidden = false; const bar = boot.querySelector('i')!; bar.replaceWith(bar.cloneNode()); ['CHECKING LOCAL ARCHIVE...', 'MOUNTING PROJECTS...', 'STARTING AJMALOS...', 'READY.'].forEach((words, i) => { timers.push(window.setTimeout(() => { stage.textContent = words; }, i * 620)); }); timers.push(window.setTimeout(up, 2500)); };
+    boot.addEventListener('click', up); os.addEventListener('keydown', (event) => { if (!boot.hidden && event.key !== 'Escape' && event.key !== 'Tab') { up(); event.preventDefault(); } });
+    window.setInterval(() => { if (dialog?.open) tell(); }, 20000);
+    if (dialog) new MutationObserver(() => { if (dialog.open) { start(); boot.focus(); } else timers.forEach((timer) => clearTimeout(timer)); }).observe(dialog, { attributes: true, attributeFilter: ['open'] });
+    paint();
+  });
+</script>

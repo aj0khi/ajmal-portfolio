@@ -3,7 +3,7 @@
 // `play` is safe to call at any time; with sound off it does nothing.
 export type Fx =
   | 'honk' | 'tick' | 'paint' | 'thud' | 'hop' | 'rock' | 'radio' | 'cloth' | 'kick' | 'cheer' | 'groan' | 'save'
-  | 'smash' | 'rewind' | 'launch' | 'burst' | 'servo' | 'grab' | 'eat' | 'over' | 'slice' | 'beep' | 'ignite' | 'win' | 'whistle';
+  | 'smash' | 'rewind' | 'launch' | 'burst' | 'servo' | 'grab' | 'eat' | 'over' | 'slice' | 'beep' | 'ignite' | 'win' | 'whistle' | 'splash';
 export type Loop = 'wind' | 'motor' | 'rumble' | 'space' | 'spray' | 'plasma' | 'train';
 
 let context: AudioContext | null = null;
@@ -102,6 +102,7 @@ const effects: Record<Fx, () => void> = {
   rock: () => chord([659, 988, 1319, 1976], 0.9, 0.09, 'sine', 0.07),
   win: () => chord([523, 659, 784, 1047, 1319, 1568], 1.1, 0.1, 'triangle', 0.09),
   radio: () => { hush('bandpass', 1900, 1700, 0.5, 0.09, 0, 3); tone(2525, 2525, 0.24, 0.05, 'sine', 0.5); },
+  splash: () => { hush('bandpass', 1500, 520, 0.16, 0.2, 0, 0.9); tone(620, 210, 0.09, 0.07, 'sine'); },
   cloth: () => hush('bandpass', 700, 260, 0.35, 0.22, 0, 0.7, 0.05),
   kick: () => { tone(170, 60, 0.12, 0.5); hush('bandpass', 1100, 500, 0.07, 0.25); },
   cheer: () => { hush('bandpass', 900, 1250, 2.4, 0.34, 0, 0.6, 0.35); hush('bandpass', 1800, 1500, 1.9, 0.13, 0.15, 0.8, 0.4); },

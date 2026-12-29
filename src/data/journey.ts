@@ -3,7 +3,7 @@
 
 export type StopId =
   | 'home' | 'chinook' | 'hvac' | 'thread'
-  | 'societies' | 'waybionic' | 'blackbox' | 'lounge' | 'soccer'
+  | 'societies' | 'waybionic' | 'blackbox' | 'lounge' | 'soccer' | 'lake'
   | 'garage' | 'mars' | 'launch'
   | 'southpoint' | 'next';
 
@@ -55,6 +55,8 @@ export const stops: JourneyStop[] = [
   { id: 'waybionic', name: 'WayBionic', world: 'earth', at: 352, drive: 1.1, dwell: 0.8, glide: 1.6, framing: left(24, 4, 0.2, -12), tall: { lift: 1 }, sky: 2.05 },
   { id: 'blackbox', name: 'BlackBox', world: 'earth', at: 390, drive: 1, dwell: 0.8, glide: 1.5, framing: right(14, 1.8, 0.25, 2, 8), sky: 2.15 },
   { id: 'lounge', name: 'Arcade', world: 'earth', at: 432, drive: 1, dwell: 0.8, glide: 1.5, framing: left(22, 3, 0.18, -12), tall: { lift: 1 }, sky: 2.3 },
+  // A detour west, off the clock: the valley in Ajmal's LinkedIn banner.
+  { id: 'lake', name: 'Ten Peaks', world: 'earth', at: 487, drive: 1.3, dwell: 1, glide: 1.9, framing: { yaw: -1.3, pitch: 0.06, distance: 21, lift: 9.5, ahead: 1, toward: 18, fov: 52 }, tall: { lift: 7, toward: 22, fov: 60 }, sky: 2.55 },
   { id: 'garage', name: 'Rover garage', world: 'earth', at: 560, drive: 1.4, dwell: 0.8, glide: 2, framing: left(20, 2.6, 0.16, -11), sky: 2.9 },
   { id: 'mars', name: 'Mars yard', world: 'earth', at: 640, drive: 1.3, dwell: 0.8, glide: 1.9, framing: right(22, 3, 0.26, 4, 14), sky: 3.3 },
   { id: 'launch', name: 'Launch pad', world: 'earth', at: -14, drive: 1.5, dwell: 0.9, glide: 2.1, framing: { yaw: 2.2, pitch: 0.1, distance: 75, lift: 16, ahead: 14, toward: 0, fov: 42 }, tall: { ahead: 29, lift: 9 }, sky: 4 },

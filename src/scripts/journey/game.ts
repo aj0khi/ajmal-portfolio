@@ -29,7 +29,7 @@ export interface Game {
 export interface Result { score: number; stars: number; line: string; best: boolean; bestScore: number }
 type Phase = 'off' | 'ready' | 'on' | 'done';
 
-export const GAMES = ['wash', 'comfort', 'keeper', 'steady', 'tamper', 'teach', 'aircade', 'proofly', 'bus', 'slice', 'land', 'craters'] as const;
+export const GAMES = ['hoop', 'edge', 'skip', 'wash', 'comfort', 'keeper', 'steady', 'tamper', 'teach', 'aircade', 'proofly', 'bus', 'slice', 'land', 'craters'] as const;
 export type GameId = (typeof GAMES)[number];
 const stars = new Map<string, number>((keep.get('stars') ?? '').split(',').filter(Boolean).map((pair) => { const [id, n] = pair.split(':'); return [id, Math.min(3, Math.max(0, Number(n) || 0))]; }));
 

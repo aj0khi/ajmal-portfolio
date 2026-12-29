@@ -1,0 +1,40 @@
+---
+// The crate of books by the lake, with a line about each. The list lives in src/data/shelf.ts.
+import { shelf } from '../../data/shelf';
+---
+
+<div class="shelf" data-shelf>
+  <h2>In the crate</h2>
+  <p>I like stories that are strange on top and mean something underneath. Pull one out.</p>
+  <div class="shelf-row" role="group" aria-label="Books">
+    {shelf.map((book, i) => <button type="button" aria-pressed={i === 0 ? 'true' : 'false'} data-title={book.title} data-author={book.author} data-note={book.note} style={`--spine:${book.spine};--ink:${book.ink};--tall:${book.size[0]}%;--thick:${book.size[1]}rem`}><span>{book.title}</span></button>)}
+  </div>
+  <div class="shelf-note" role="status"><strong data-shelf-title>{shelf[0].title}</strong><span data-shelf-author>{shelf[0].author}</span><p data-shelf-note>{shelf[0].note}</p></div>
+</div>
+
+<style>
+  .shelf { padding: clamp(1.4rem, 4vw, 2.4rem); color: #fff6e6; background: #33200f; border: 1px solid #6d4a28; border-radius: var(--radius-m, 8px); }
+  .shelf h2 { margin: 0 0 0.4rem; font: 800 clamp(1.9rem, 5vw, 2.7rem)/1 var(--display); }
+  .shelf > p { margin: 0 0 1.6rem; max-width: 34rem; line-height: 1.55; color: #f0dcc0; }
+  .shelf-row { display: flex; align-items: flex-end; gap: 2px; height: 17rem; padding: 0.9rem 0.8rem 0; overflow-x: auto; background: linear-gradient(#1d1107, #26170a); border: 10px solid #a8713a; border-top-width: 6px; box-shadow: inset 0 14px 26px rgba(0, 0, 0, 0.6); }
+  .shelf button { position: relative; flex: 0 0 var(--thick); height: var(--tall); padding: 0; color: var(--ink); background: linear-gradient(90deg, rgba(0, 0, 0, 0.3), transparent 18% 70%, rgba(0, 0, 0, 0.28)), var(--spine); border: 0; border-radius: 3px 3px 0 0; cursor: pointer; transition: transform 220ms var(--ease, ease-out); }
+  .shelf button span { position: absolute; inset: 0.6rem 0; writing-mode: vertical-rl; display: grid; place-items: center; font: 700 clamp(0.86rem, 1.5vw, 1rem)/1 var(--display); letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; }
+  .shelf button:hover { transform: translateY(-0.5rem); }
+  .shelf button[aria-pressed='true'] { transform: translateY(-1.1rem); box-shadow: 0 0 0 2px #ffd24a; z-index: 1; }
+  .shelf button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .shelf-note { display: grid; gap: 0.1rem; min-height: 6.4rem; margin-top: 1.3rem; }
+  .shelf-note strong { font: 700 1.45rem/1.1 var(--display); color: #ffd24a; }
+  .shelf-note span { font-size: 0.92rem; color: #f0dcc0; }
+  .shelf-note p { margin: 0.5rem 0 0; max-width: 36rem; font-size: 1.05rem; line-height: 1.5; }
+  @media (prefers-reduced-motion: reduce) { .shelf button { transition: none; } }
+</style>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-shelf]').forEach((shelf) => {
+    const books = [...shelf.querySelectorAll<HTMLButtonElement>('button')];
+    books.forEach((book) => book.addEventListener('click', () => {
+      books.forEach((other) => other.setAttribute('aria-pressed', String(other === book)));
+      (['title', 'author', 'note'] as const).forEach((part) => { shelf.querySelector(`[data-shelf-${part}]`)!.textContent = book.dataset[part]!; });
+    }));
+  });
+</script>

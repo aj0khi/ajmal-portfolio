@@ -28,7 +28,9 @@ import { calgaryTower, olympicOval, saddledome } from './calgary';
 import { buildCity, campusLibrary, createFireworks, roboticsLab } from './city';
 import { earthRoad, river, type Flat } from './route';
 import { buildHouse, roomTexture } from './house';
-import { arcadeSign, containers, crowdStand, domeDress, labFins, pitchside, shedYard, yard, type Style } from './dress';
+import { driveway } from './hoop';
+import { tenPeaks, type LakeTree } from './lake';
+import { arcadeSign, containers, Kit, crowdStand, domeDress, labFins, pitchside, shedYard, yard, type Style } from './dress';
 import { castConcrete, metricBox, picture } from './surfaces';
 import { brick, concrete, corrugated, hazardStripes } from './textures';
 
@@ -200,6 +202,7 @@ function vanLogo() {
 
 export function buildSites(scene: THREE.Scene, still: boolean) {
   // Things that keep running wherever the rover is (a lit torch is seen from several stops).
+  let look: (eye: THREE.Vector3) => void = () => undefined;
   const always: ((time: number, dt: number, lamps: number) => void)[] = [];
   let dusk = 1; // how dark it is: the street lamps' level
   const flats: Flat[] = [];
@@ -222,7 +225,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     flats.push({ at, radius: 16 });
     return group;
   };
-  house(metresOf('home'), -12, '#ffc21c', { door: '#e0150c', accent: '#0e4fc4' });
+  const mine = house(metresOf('home'), -12, '#ffc21c', { door: '#e0150c', accent: '#0e4fc4' });
+  interactions.home = { update: driveway(mine) };
   house(54, 13, '#ff4f93', { door: '#ffc800', accent: '#ffffff', car: '#ffc400' });
   house(66, -13, '#1668ea', { door: '#ff6a00', accent: '#ffd21f', car: '#f5190e' });
   house(112, -13, '#12a551', { door: '#ffc800', accent: '#fff3d0', car: '#0b62d6' }); // clear of the Bow's bank
@@ -502,6 +506,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     scene.add(fireworks.object);
     const party = () => { lit = true; tower.light(true); fireworks.show(new THREE.Vector3(tower.group.position.x + 6, 101, tower.group.position.z - 12), still ? 3 : 8, (what) => sound.play(what)); log.did('fireworks'); };
     const cap = hitbox(26, 46, 26, 0, 160, 0);
+    // Past the campus the road turns away from downtown, and the skyline would stand in the lake.
+    look = (eye) => { city.group.visible = tower.group.visible = eye.z > -398 || eye.y > 40; };
     tower.group.add(cap);
     hotspots.push({ target: cap, stop: 'thread', label: () => 'Fireworks', lift: 6, act: party });
     interactions.thread = {
@@ -712,7 +718,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     // A neon line round the back wall, magenta into cyan.
     [['#ff3fa4', -4], ['#38d6ff', 4]].forEach(([colour, x]) => pavilion.add(box(7.8, 0.06, 0.06, material(colour as string, { emissive: colour as string, emissiveIntensity: 2.6 }), x as number, 5.1, -7.45)));
     lounge.add(mergeStatic(pavilion), arcadeSign());
-    const machines = arcade(lounge, [[6, -3.5], [-2, -3.5], [2, -3.5], [-6, -3.5]]);
+    const machines = arcade(lounge, [[6.9, -3.5], [-1.9, -3.5], [2.5, -3.5], [-6.3, -3.5], [4.7, -3.9]]);
     const table = box(2.4, 0.9, 2.4, '#3a3b40', 0, 0.65, -8.5);
     const snake = snakeBoard();
     snake.object.position.set(0, 1.1, -8.5);
@@ -856,7 +862,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     for (let i = 0; i < rubble.count; i += 1) { const a = random() * 6.3; const r = 8.5 + random() * 11; const size = 0.09 + random() ** 4 * 0.85; const x = Math.cos(a) * r; const z = Math.sin(a) * r * 0.8 - 4; spotAt.position.set(x, size * 0.3, z); spotAt.rotation.set(random() * 3, random() * 6, random() * 3); spotAt.scale.setScalar(z > 1 && Math.abs(x) < 9 ? size * 0.35 : size); spotAt.updateMatrix(); rubble.setMatrixAt(i, spotAt.matrix); }
     rubble.computeBoundingSphere(); group.add(rubble);
     const yard = new THREE.Group(); // the cones, merged once laid out
-    [[-3, 2], [2, -1], [5, 4]].forEach(([x, z]) => {
+    [[-3, 2], [2, -1], [2.4, 4.6]].forEach(([x, z]) => {
       const cone = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.75, 12), material('#ff7a1f'));
       cone.position.set(x, 0.38, z);
       yard.add(cone);
@@ -869,9 +875,27 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     group.add(rover.object);
     const rig: BladeRig = { saber: new THREE.Group(), stand: new THREE.Vector3(6.5, 0, 3.2), taken: false };
     const blade = plasmaBlade(group, rig.stand, [[4.2, 5.2, 0.8], [8.6, 4.6, 0.95], [6.9, 6.4, 0.6]], rig); const slice = sliceGame(group, rig);
+    // "Tony Stark built his in a cave with a box of scraps." This is the box.
+    {
+      const kit = new Kit(); kit.base.makeRotationY(-0.12).scale(new THREE.Vector3(1.3, 1.3, 1.3)).setPosition(5.0, 0, 2.7); const wood = ['#b5793c', '#c98a48', '#a86c33'];
+      for (let r = 0; r < 4; r += 1) [-1, 1].forEach((s) => { kit.box(1.1, 0.15, 0.035, wood[(r + (s > 0 ? 1 : 0)) % 3], 0, 0.1 + r * 0.17, s * 0.36); kit.box(0.035, 0.15, 0.72, wood[(r + 2) % 3], s * 0.54, 0.1 + r * 0.17, 0); }); [-1, 1].forEach((x) => [-1, 1].forEach((z) => kit.box(0.07, 0.72, 0.07, '#8a5426', x * 0.5, 0.36, z * 0.32)));
+      kit.rod(0.05, 0.95, '#c9ced4', -0.2, 0.72, 0.05, 10, 0.3, 0.5); kit.rod(0.15, 0.06, '#e2a52a', 0.28, 0.72, 0.1, 14, 1.2, 0.3); kit.rod(0.09, 0.5, '#d9120b', 0.1, 0.75, -0.14, 12, -0.4, -0.9); kit.box(0.3, 0.02, 0.22, '#0fa04a', -0.32, 0.74, -0.1, 0.4, 0.5); kit.add(new THREE.TorusGeometry(0.14, 0.03, 8, 18), '#ff7a1a', 0.36, 0.78, -0.1, 0.5, 1.1); kit.add(new THREE.TorusKnotGeometry(0.1, 0.02, 40, 6), '#0b62d6', -0.02, 0.76, 0.16);
+      const label = document.createElement('canvas'); label.width = 512; label.height = 192; const pen = label.getContext('2d')!; const print = new THREE.CanvasTexture(label); print.colorSpace = THREE.SRGBColorSpace; const write = () => { pen.clearRect(0, 0, 512, 192); pen.fillStyle = '#1b0f05'; pen.textAlign = 'center'; pen.textBaseline = 'middle'; pen.font = `800 86px ${display()}`; pen.fillText('BOX OF SCRAPS', 256, 100, 480); print.needsUpdate = true; }; write(); document.fonts?.load(`800 80px ${display()}`).then(write, () => undefined);
+      const stencil = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.375), new THREE.MeshStandardMaterial({ map: print, transparent: true, roughness: 0.9, depthWrite: false })); stencil.position.set(0, 0.36, 0.382).applyMatrix4(kit.base); stencil.rotation.y = -0.12; stencil.scale.setScalar(1.3); group.add(kit.mesh(0.75), stencil);
+    }
     interactions.mars = { update: (time, dt, active) => { rover.update(time, dt, active); blade(time, dt, active); slice(time, dt, active); } };
     scene.add(group);
     flats.push({ at, radius: 22 });
+  }
+
+  // The detour: a lake under ten peaks, on the right of the road before the badlands.
+  const lakeTrees: (LakeTree & { at: THREE.Vector3 })[] = [];
+  {
+    const { group } = site(metresOf('lake') + 2, 35);
+    const valley = tenPeaks(group, still); interactions.lake = valley.interaction; scene.add(group); group.updateMatrixWorld(true);
+    const spot = (x: number, z: number) => group.localToWorld(new THREE.Vector3(x, 0, z));
+    valley.flats.forEach(({ x, z, radius }) => flats.push({ at: spot(x, z), radius })); valley.trees.forEach((tree) => lakeTrees.push({ ...tree, at: spot(tree.x, tree.z) }));
+    always.push((time, _dt, lamps) => valley.tick(time, lamps));
   }
 
   // Seven of the ten hidden moon rocks, tucked beside the stops. (The other three are on the Moon.)
@@ -922,10 +946,12 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
 
   return {
     flats,
+    lakeTrees,
     shrubs,
     interactions,
     train,
     tick(time: number, dt: number) { always.forEach((run) => run(time, dt, dusk)); },
+    look: (eye: THREE.Vector3) => look(eye),
     update(lamps: number) {
       dusk = lamps;
       windowGlass.emissiveIntensity = 0.04 + lamps * 1.5;

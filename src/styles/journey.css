@@ -264,7 +264,7 @@ html:has(dialog[open]) { overflow: hidden; }
 @media (max-width: 899px), (orientation: portrait) {
   .j-bar-links a:first-child { display: none; }
   .j-scrim::before { content: none; }
-  .j-scrim { background: linear-gradient(0deg, rgba(16, 26, 48, 0.88) 0%, rgba(16, 26, 48, 0.82) 50%, rgba(16, 26, 48, 0.5) 60%, rgba(16, 26, 48, 0) 74%); }
+  .j-scrim { background: linear-gradient(0deg, rgba(16, 26, 48, 0.88) 0, rgba(16, 26, 48, 0.8) calc(var(--card-h, 380) * 1px + 1.6rem), rgba(16, 26, 48, 0.45) calc(var(--card-h, 380) * 1px + 4.4rem), rgba(16, 26, 48, 0) calc(var(--card-h, 380) * 1px + 10rem)); }
   .gl .journey:not(.is-static) .j-card { top: auto; bottom: max(1.5rem, env(safe-area-inset-bottom)); left: 1.25rem; right: 1.25rem; width: auto; translate: none; }
   .j-title { font-size: clamp(2.2rem, 10vw, 3.4rem); }
   .j-card-title .j-title { font-size: clamp(3.1rem, 14.5vw, 4.8rem); }

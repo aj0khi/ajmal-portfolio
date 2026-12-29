@@ -366,6 +366,8 @@ export function createEarth(still: boolean) {
       tone: round ? crown(light, random()) : new THREE.Color(0.4 * light, 0.78 * light, 0.5 * light)
     });
   }
+  // The forest at the foot of the ten peaks, set out by lake.ts.
+  sites.lakeTrees.forEach(({ at: where, size, near }, i) => { const light = 0.72 + random() * 0.34; spruce.push({ x: where.x, y: land.heightAt(where.x, where.z), z: where.z, metres: road.nearest(where.x, where.z).metres, near, turn: i * 2.4, size, tall: 1 + random() * 0.35, tone: new THREE.Color(0.34 * light, 0.66 * light, 0.46 * light) }); });
   rocks.count = rockCount;
   // Hoodoos on the open ground of the badlands, in loose families.
   const pillars: { x: number; y: number; z: number; tall: number; turn: number }[] = [];
@@ -516,7 +518,7 @@ export function createEarth(still: boolean) {
       glowMaterial.opacity = lamps * 0.55;
       poolMaterial.opacity = lamps * 0.05;
       porch.intensity = lamps * 9;
-      sites.update(lamps);
+      sites.update(lamps); sites.look(eye);
       // From the ground the painted sky has its own clouds; these are for flying through.
       clouds.visible = altitude > 0.015;
       cloudMaterials.forEach((cloud) => { cloud.color.copy(sky.cloudTint); cloud.opacity = 0.92 * smoothstep(0.015, 0.12, altitude); });

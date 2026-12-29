@@ -22,8 +22,9 @@ export function arcade(lounge: THREE.Group, spots: [number, number][]): Update {
   const screens = spots.map(([x, z], i) => {
     const cabinet = new THREE.Group(); cabinet.position.set(x, 0.2, z);
     const canvas = document.createElement('canvas'); canvas.width = W * 2; canvas.height = H * 2; canvas.getContext('2d')!.scale(2, 2);
-    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-    const accent = ['#46e0b0', '#ff8a3c', '#8a7dff', '#ff5f8f'][i];
+    // No smaller copies for the distance: making them on every redraw cost more than the drawing.
+    const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace; texture.generateMipmaps = false; texture.minFilter = THREE.LinearFilter;
+    const accent = ['#46e0b0', '#ff8a3c', '#8a7dff', '#ff5f8f', '#ffd23a'][i];
     // The cabinet's side profile, cut from one sheet and given its width.
     const side = new THREE.Shape(([[0.5, 0], [0.5, 0.95], [0.72, 1.08], [0.68, 1.2], [0.3, 1.32], [0.12, 2.0], [0.42, 2.12], [0.4, 2.42], [-0.5, 2.42], [-0.5, 0]] as const).map(([a, b]) => new THREE.Vector2(a, b)));
     const panel = new THREE.ExtrudeGeometry(side, { depth: 0.06, bevelEnabled: false }); const inner = new THREE.ExtrudeGeometry(side, { depth: 1.1, bevelEnabled: false });
@@ -32,7 +33,7 @@ export function arcade(lounge: THREE.Group, spots: [number, number][]): Update {
     turn(inner, black, 0.55, 0.985); turn(panel, trim, 0.62); turn(panel, trim, -0.56);
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.62), new THREE.MeshBasicMaterial({ map: texture, toneMapped: false })); glass.position.set(0, 1.665, 0.232); glass.rotation.x = -0.26; cabinet.add(glass);
     const marquee = document.createElement('canvas'); marquee.width = 512; marquee.height = 128; const m = marquee.getContext('2d')!;
-    const title = ['SNAKE', 'AIRCADE', 'PROOFLY', 'TEACH'][i]; const sign = new THREE.CanvasTexture(marquee); sign.colorSpace = THREE.SRGBColorSpace;
+    const title = ['SNAKE', 'AIRCADE', 'PROOFLY', 'TEACH', 'edge_case'][i]; const sign = new THREE.CanvasTexture(marquee); sign.colorSpace = THREE.SRGBColorSpace;
     const letter = () => { m.fillStyle = '#0c0d12'; m.fillRect(0, 0, 512, 128); m.fillStyle = accent; m.font = `800 92px ${display()}`; m.textAlign = 'center'; m.textBaseline = 'middle'; m.fillText(title, 256, 70); sign.needsUpdate = true; };
     letter(); document.fonts?.ready.then(letter, () => undefined);
     const head = new THREE.Mesh(new THREE.PlaneGeometry(1.06, 0.27), new THREE.MeshBasicMaterial({ map: sign, toneMapped: false })); head.position.set(0, 2.265, 0.43); head.rotation.x = 0.06; cabinet.add(head);
@@ -85,16 +86,19 @@ export function arcade(lounge: THREE.Group, spots: [number, number][]): Update {
   hotspots.push({ target: face, stop: 'lounge', label: () => 'Steer', bare: true, ready: () => closeup.current === shot, act: () => { if (over) reset(); },
     drag: { start: (ray) => { begun = touch(ray); }, move: (ray) => { const now = touch(ray); if (!now || !begun) return; const dx = now.x - begun.x; const dy = now.y - begun.y; if (Math.max(Math.abs(dx), Math.abs(dy)) < 0.09) return; waiting = false; if (Math.abs(dx) > Math.abs(dy)) steer(Math.sign(dx), 0); else steer(0, -Math.sign(dy)); begun = now; } } });
 
-  const others = [tiltRun(screens[1]), proofRead(screens[2]), teach(screens[3])];
-  let drawn = -1;
+  const others = [tiltRun(screens[1]), proofRead(screens[2]), teach(screens[3]), edgeCase(screens[4])]; const back = oldComputer(lounge);
+  let drawn = -1; let beat = 0; let turn_ = 0; const late = others.map(() => 0);
   return (time, dt, active) => {
     if (active < 0.05) return;
-    clock += dt; others.forEach((run) => run(time, dt, active));
+    clock += dt; back(time);
+    // From the road the screens are thumbnails: they take turns, a few pictures a second. The one
+    // being played runs at full speed.
+    const busy = closeup.current !== null; beat += dt; others.forEach((run, i) => { late[i] += dt; if (busy || (turn_ % others.length === i && beat > 0.045)) { run(time, busy ? dt : late[i], active); late[i] = 0; } }); if (beat > 0.045) { beat = 0; turn_ += 1; }
     // Left alone, the cabinet plays itself toward the food.
     if (!playing && !over && clock > 0.13) { const h = body[0]; const dx = Math.sign(food.x - h.x); const dy = Math.sign(food.y - h.y); if (dx && way.x !== -dx) steer(dx, 0); else if (dy && way.y !== -dy) steer(0, dy); }
     const pace = playing ? Math.max(0.075, 0.15 - body.length * 0.0022) : 0.14;
     if (clock > pace) { clock = 0; if (waiting) return void (time - drawn > 0.05 && (drawn = time, paintSnake(time))); if (!over) step(); else if (!playing) reset(); }
-    if (time - drawn > 0.05) { drawn = time; paintSnake(time); }
+    if (time - drawn > (playing ? 0.05 : 0.14)) { drawn = time; paintSnake(time); }
     main.knob.position.x = lerp(main.knob.position.x, -0.24 + (playing ? way.x * 0.03 : 0), 0.3);
   };
 }
@@ -236,5 +240,83 @@ function proofRead(unit: Cabinet): Update {
     record(8, signed, 'Signed', '#4a3bd0', false); record(132, shown, 'Shown', '#2a2550', flash > 0 && !ok);
     [['CHANGED', '#ff5a4a', 8, true], ['REAL', '#2fc795', 132, false]].forEach(([word, tone, x, says]) => { const lit = flash > 0 && (says === forged); c.globalAlpha = flash > 0 && !lit ? 0.3 : 1; c.fillStyle = tone as string; c.beginPath(); c.roundRect(x as number, 160, 116, 36, 6); c.fill(); c.fillStyle = '#0d0a20'; c.textAlign = 'center'; c.font = `800 20px ${display()}`; c.fillText(word as string, (x as number) + 58, 179); c.globalAlpha = 1; });
     if (!here) s.title(time, 'PROOF READER'); s.flush();
+  };
+}
+
+// ---------- edge_case: the rarer your answer, the deeper it digs ----------
+// The daily game Ajmal built with Farhad Alizada at the Megabyte Hackathon. The questions, how
+// often people give each answer, the scoring and the six layers are the project's own; there you
+// type the answer, here you pick it.
+const ASKED: [string, string, string[]][] = [
+  ['Name a programming language', 'python:30 javascript:22 java:10 c++:8 typescript:6 rust:5 go:4', ['zig', 'ocaml', 'nim', 'fortran', 'haskell', 'erlang']],
+  ['Name an HTTP status code', '404:40 200:25 500:15 418:5 403:4 401:3', ['226', '207', '100', '208', '103']],
+  ['Name a git command', 'commit:30 push:20 pull:12 add:8 status:6 clone:5', ['cherry-pick', 'reset', 'stash', 'remote', 'switch']],
+  ['Name a terminal command', 'ls:35 cd:25 sudo:8 mkdir:5 grep:5 cat:4', ['chown', 'less', 'chmod', 'kill', 'touch']],
+  ['Name a sorting algorithm', 'bubble sort:35 quicksort:25 merge sort:18 insertion sort:6', ['gnome sort', 'timsort', 'bogosort', 'comb sort', 'stooge sort']],
+  ['Name a data structure', 'array:30 linked list:18 stack:12 hash map:10 queue:8', ['bloom filter', 'fenwick tree', 'skip list', 'ring buffer', 'trie']],
+  ['Name a code editor', 'vs code:45 vim:12 neovim:6 sublime text:5 emacs:4', ['kakoune', 'helix', 'zed', 'nano', 'atom']],
+  ['Name a JavaScript library', 'react:40 vue:12 angular:10 svelte:6 jquery:6 express:4', ['qwik', 'htmx', 'backbone', 'alpine', 'lit']]
+];
+const LAYERS: [string, number, string][] = [['userland', 0, '#3b6fd8'], ['framework', 15, '#2a9d8f'], ['runtime', 30, '#8a5cd6'], ['kernel', 50, '#c0563a'], ['firmware', 70, '#7a5a2a'], ['silicon', 90, '#ffd23a']];
+function edgeCase(unit: Cabinet): Update {
+  type Round = { ask: string; picks: { word: string; points: number }[]; top: number };
+  const TIME = 9; let order: number[] = []; let round = 0; let now: Round = { ask: '', picks: [], top: 0 }; let left = TIME; let score = 0; let chosen = -1; let shown = 0; let dug = 0; let hover = -1;
+  const deal = () => {
+    const [ask, counts, rare] = ASKED[order[round % order.length]]; // "bubble sort:35" has a space in it, so the pairs are read by their numbers.
+    const pairs = [...counts.matchAll(/([^:]+?):(\d+)\s?/g)].map(([, word, n]) => [word.trim(), Number(n)] as const); const all = pairs.reduce((sum, [, n]) => sum + n, 0);
+    const worth = (n: number) => Math.round(Math.min(100, Math.max(0, -Math.log10((n + 1) / (all + 1)) * 50)));
+    const mixed = [...pairs].sort(() => Math.random() - 0.5).slice(0, 3).map(([word, n]) => ({ word, points: worth(n) })); mixed.push({ word: rare[Math.floor(Math.random() * rare.length)], points: worth(0) }); mixed.sort(() => Math.random() - 0.5);
+    now = { ask, picks: mixed, top: Math.max(...mixed.map(({ points }) => points)) }; left = TIME; chosen = -1; dug = 0;
+  };
+  const reset = () => { order = ASKED.map((_, i) => i).sort(() => Math.random() - 0.5); round = score = 0; deal(); };
+  reset();
+  const pick = (i: number) => { if (chosen >= 0 || !game.on('edge')) return; chosen = i; shown = 0; const { points } = now.picks[i]; score += points; sound.play(points === now.top ? 'rock' : points > 40 ? 'eat' : 'tick'); };
+  const s = station(unit, {
+    id: 'edge', title: 'Dig deeper', rule: 'Pick the answer the fewest people would say. Rarer digs deeper, all the way to silicon.', show: (n) => `${n} points`, pads: ['1', '2', '3', '4'].map((key, i) => ({ label: key, key, side: i < 2 ? 'left' as const : 'right' as const })),
+    ready: reset, key: (name, on) => { if (on && /^[1-4]$/.test(name)) pick(Number(name) - 1); }, peek: () => ({ points: now.picks.map(({ points }) => points), chosen, round })
+  }, 'Play edge_case');
+  const box = (i: number) => ({ x: 46 + (i % 2) * 103, y: 88 + Math.floor(i / 2) * 50 }); let drawn = 0;
+  return (time, dt) => {
+    const here = game.current === s.whole; const tap = s.tap(); const point = here ? s.pointer() : null; const over = (q: { x: number; y: number }) => now.picks.findIndex((_, i) => { const b = box(i); return q.x > b.x && q.x < b.x + 98 && q.y > b.y && q.y < b.y + 44; });
+    if (point) hover = over(point); if (tap) { const i = over(tap); if (i >= 0) pick(i); }
+    if (here && game.phase === 'on') {
+      if (chosen < 0) { left -= dt; if (left <= 0) { chosen = 9; shown = 0; sound.play('over'); } } else { shown += dt; if (shown > 1.5) { round += 1; if (round >= ASKED.length) game.finish(score, score >= 740 ? 3 : score >= 560 ? 2 : score >= 340 ? 1 : 0, 'The real edge_case is five questions a day, and it makes you type.'); else deal(); } }
+      game.status(chosen < 0 ? clockText(left) : `${Math.min(ASKED.length, round + 1)} of ${ASKED.length}`, `${score} points`, chosen < 0 && left < 3);
+    } else if (!here && Math.floor(time / 4) !== Math.floor((time - dt) / 4)) { round += 1; deal(); }
+    const goal = chosen >= 0 && chosen < 4 ? now.picks[chosen].points : 0; dug += (goal - dug) * (1 - Math.exp(-dt * 5));
+    if (time - drawn < 0.03) return; drawn = time; const { c } = s; c.fillStyle = '#0d1117'; c.fillRect(0, 0, W, H);
+    // The shaft down the left side, six layers deep, and the drill.
+    LAYERS.forEach(([name, from, tone], i) => { const y = 8 + from * 1.9; const to = 8 + (LAYERS[i + 1]?.[1] ?? 103) * 1.9; c.fillStyle = tone; c.globalAlpha = dug >= from - 1 && chosen >= 0 ? 1 : 0.34; c.fillRect(6, y, 32, to - y - 1); c.globalAlpha = 1; c.save(); c.translate(22, (y + to) / 2); if (to - y < 24) { c.scale(0.8, 0.8); } c.fillStyle = i === 5 ? '#1a1400' : '#fff'; c.font = `700 8px ${display()}`; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(name.toUpperCase(), 0, 0, 30); c.restore(); });
+    const bit = 8 + dug * 1.9; c.fillStyle = '#e8edf5'; c.fillRect(20, 4, 4, bit - 4); c.beginPath(); c.moveTo(14, bit); c.lineTo(30, bit); c.lineTo(22, bit + 10); c.fill();
+    c.textAlign = 'left'; c.textBaseline = 'middle'; c.fillStyle = s.accent; c.font = `800 11px ${display()}`; c.fillText(`QUESTION ${Math.min(ASKED.length, (round % ASKED.length) + 1)}`, 46, 17); c.fillStyle = '#ffffff'; c.font = `800 20px ${display()}`; c.fillText(now.ask, 46, 38, 200);
+    c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(46, 58, 201, 5); c.fillStyle = left < 3 ? '#ff5a3c' : s.accent; c.fillRect(46, 58, 201 * Math.max(0, left / TIME), 5);
+    now.picks.forEach(({ word, points }, i) => { const b = box(i); const done = chosen >= 0; const mine = chosen === i; const bestOne = points === now.top; c.fillStyle = done ? (bestOne ? '#ffd23a' : mine ? '#ff7a5c' : '#1b2230') : hover === i ? '#2c3a56' : '#1b2230'; c.beginPath(); c.roundRect(b.x, b.y, 98, 44, 6); c.fill(); c.strokeStyle = done && bestOne ? '#ffd23a' : '#3a4a68'; c.lineWidth = 1.5; c.stroke(); const dark = done && (bestOne || mine); c.fillStyle = dark ? '#14120a' : '#8fa3c4'; c.font = `800 10px ${display()}`; c.textAlign = 'left'; c.fillText(String(i + 1), b.x + 6, b.y + 10); c.textAlign = 'center'; c.fillStyle = dark ? '#14120a' : '#ffffff'; c.font = `800 18px ${display()}`; c.fillText(word, b.x + 49, b.y + (done ? 18 : 24), 88); if (done) { c.font = `800 12px ${display()}`; c.fillText(`${points}`, b.x + 49, b.y + 35); } });
+    if (!here) s.title(time, 'DIG DEEPER'); s.flush();
+  };
+}
+
+// ---------- The old computer in the corner, still running AjmalOS ----------
+// This site used to be a made-up 2000s desktop. The machine boots, sits on its teal desktop, and
+// opens the working one (AjmalOS.astro) when it's clicked.
+function oldComputer(lounge: THREE.Group): (time: number) => void {
+  const group = new THREE.Group(); group.position.set(-8.05, 0.2, -1.75); group.rotation.y = 0.42; lounge.add(group); const beige = paint('#d8cdb0', { roughness: 0.62 }); const shade_ = paint('#b9ad8d', { roughness: 0.7 }); const wood = paint('#7a4f2c', { roughness: 0.6 }); const dark = paint('#1d1f24', { roughness: 0.6 });
+  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, rx = 0) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); mesh.position.set(x, y, z); mesh.rotation.x = rx; mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); return mesh; };
+  box(1.7, 0.06, 0.85, wood, 0, 0.78, 0); [-0.78, 0.78].forEach((x) => box(0.06, 0.78, 0.76, wood, x, 0.39, 0)); box(0.66, 0.15, 0.58, beige, -0.12, 0.885, -0.06); box(0.2, 0.02, 0.01, dark, 0.02, 0.9, 0.235); box(0.05, 0.02, 0.01, paint('#27d17f', { emissive: '#27d17f', emissiveIntensity: 1 }), 0.14, 0.855, 0.235);
+  box(0.72, 0.6, 0.18, beige, -0.12, 1.3, 0.14); box(0.6, 0.5, 0.34, shade_, -0.12, 1.3, -0.12); box(0.36, 0.34, 0.16, shade_, -0.12, 1.3, -0.34); box(0.62, 0.025, 0.2, shade_, -0.12, 0.985, 0.1);
+  box(0.74, 0.035, 0.24, beige, -0.12, 0.83, 0.36, 0.06); for (let r = 0; r < 4; r += 1) box(0.68, 0.012, 0.042, shade_, -0.12, 0.853 + (3 - r) * 0.003, 0.29 + r * 0.05, 0.06); box(0.09, 0.035, 0.14, beige, 0.42, 0.83, 0.37); box(0.3, 0.42, 0.42, beige, 0.62, 1.02, -0.05);
+  const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 240; const c = canvas.getContext('2d')!; const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.generateMipmaps = false; map.minFilter = THREE.LinearFilter;
+  const glass = new THREE.PlaneGeometry(0.56, 0.42, 12, 10); const p = glass.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i += 1) p.setZ(i, 0.03 * (1 - (p.getX(i) / 0.36) ** 2 - (p.getY(i) / 0.3) ** 2)); const screen = new THREE.Mesh(glass, new THREE.MeshBasicMaterial({ map, toneMapped: false })); screen.position.set(-0.12, 1.32, 0.234); group.add(screen);
+  const grip = hitbox(1.8, 1.5, 1, 0, 1.1, 0.05); group.add(grip); hotspots.push({ target: grip, stop: 'lounge', label: () => 'Boot AjmalOS', lift: 0.75, ready: () => !closeup.current, act: () => dispatchEvent(new CustomEvent('journey:open', { detail: 'kiosk-ajmalos' })) });
+  const FACES: [string, string][] = [['#2f6fd0', 'My Work'], ['#c4901f', 'Notes'], ['#5a35b8', 'Research'], ['#1c1e22', 'Terminal'], ['#5d7f8f', 'Recycle']];
+  let drawn = -9;
+  return (time) => {
+    if (time - drawn < 0.2) return; drawn = time; const t = time % 26; c.font = '700 12px "Courier New", monospace'; c.textBaseline = 'middle';
+    if (t < 4.6) { c.fillStyle = '#1c2622'; c.fillRect(0, 0, 320, 240); c.textAlign = 'center'; c.fillStyle = '#a8c08a'; c.font = '700 34px "Courier New", monospace'; c.fillText('AJMALOS', 160, 104); c.font = '700 10px "Courier New", monospace'; c.fillText(['CHECKING LOCAL ARCHIVE...', 'MOUNTING PROJECTS...', 'STARTING AJMALOS...', 'READY.'][Math.min(3, Math.floor(t / 1.15))], 160, 132); c.fillStyle = '#3c5a50'; c.fillRect(100, 146, 120, 4); c.fillStyle = '#5aa6c4'; c.fillRect(100, 146, 120 * Math.min(1, t / 4), 4); }
+    else {
+      c.fillStyle = '#008080'; c.fillRect(0, 0, 320, 240); FACES.forEach(([tone, name], i) => { c.fillStyle = '#c0c0c0'; c.fillRect(14, 12 + i * 41, 24, 24); c.fillStyle = tone; c.fillRect(17, 15 + i * 41, 18, 18); c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = '8px Arial, sans-serif'; c.fillText(name, 26, 43 + i * 41); });
+      c.fillStyle = '#c0c0c0'; c.fillRect(66, 26, 236, 158); c.fillStyle = '#000080'; c.fillRect(68, 28, 232, 14); c.fillStyle = '#fff'; c.textAlign = 'left'; c.font = '700 9px Arial, sans-serif'; c.fillText('MY WORK / FILE EXPLORER', 74, 35); c.fillStyle = '#fff'; c.fillRect(70, 46, 228, 134); c.fillStyle = '#111'; c.font = '700 21px "Times New Roman", serif'; c.fillText('Things I have', 82, 68); c.fillStyle = '#000080'; c.fillText('built or touched.', 82, 92); ['#255f70', '#efe8cc', '#efe8cc'].forEach((tone, i) => { c.fillStyle = tone; c.fillRect(82 + i * 70, 116, 64, 44); });
+      c.fillStyle = '#c0c0c0'; c.fillRect(0, 220, 320, 20); c.fillStyle = '#000080'; c.font = '700 9px Arial, sans-serif'; c.fillText('START', 12, 230); c.fillStyle = '#111'; c.textAlign = 'right'; c.fillText(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), 312, 230);
+    }
+    c.fillStyle = 'rgba(0,0,0,0.13)'; for (let y = 0; y < 240; y += 3) c.fillRect(0, y, 320, 1); const roll = (time * 44) % 300 - 40; c.fillStyle = 'rgba(255,255,255,0.05)'; c.fillRect(0, roll, 320, 34); map.needsUpdate = true;
   };
 }
