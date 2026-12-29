@@ -55,7 +55,7 @@ const blooms: Record<Look, [number, number, number]> = {
 
 export function createPost(renderer: THREE.WebGLRenderer) {
   // MSAA on the scene target: the renderer's own antialiasing doesn't reach render targets.
-  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+  const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }); let plain = false;
   const composer = new EffectComposer(renderer, target);
   const scenePass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
   const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.5, 1.4);
@@ -69,6 +69,9 @@ export function createPost(renderer: THREE.WebGLRenderer) {
 
   const BLUR_PX = 1.8; // per tap at full blur, so the far edges blur by about 7px
   return {
+    /** Only the scene and its tone mapping. A machine that can't keep up drops the rest but stays on this buffer: drawing
+     *  straight to the screen needs different shaders, and building them all mid-visit would freeze it. */
+    plain() { bloom.enabled = down.enabled = false; plain = true; },
     /** The off-screen buffer the scene draws into, so shaders can be compiled for it ahead. */
     target,
     setSize(width: number, height: number, pixelRatio: number) {
@@ -84,7 +87,7 @@ export function createPost(renderer: THREE.WebGLRenderer) {
       scenePass.scene = scene;
       scenePass.camera = camera;
       [bloom.threshold, bloom.strength, bloom.radius] = blooms[look];
-      across.enabled = tilt > 0.01;
+      across.enabled = tilt > 0.01 && !plain;
       across.uniforms.uAmount.value = down.uniforms.uAmount.value = tilt;
       across.uniforms.uFocus.value = down.uniforms.uFocus.value = focus;
       composer.render();

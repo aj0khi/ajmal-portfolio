@@ -24,10 +24,11 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
 
   // For timing: ?perf counts the frames drawn in each second of the visit, and ?perf&cold makes every shader new to
   // this machine, so a page that has been open before loads the way it does for someone who has never seen it.
-  const perf = import.meta.env.DEV || /[?&]perf/.test(location.search); const tally = { frames: [] as number[], built: 0, compiled: 0, delivered: 0, warmed: 0, ready: 0, lifted: 0 };
+  const perf = import.meta.env.DEV || /[?&]perf/.test(location.search); const tally = { frames: [] as number[], built: 0, compiled: 0, shaders: [] as number[], delivered: 0, warmed: 0, ready: 0, lifted: 0 };
   if (perf && /[?&]cold/.test(location.search)) (THREE.ShaderChunk as Record<string, string>).colorspace_pars_fragment += `\n#define COLD_${Date.now()} 1\n`;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   setLook(renderer);
+  renderer.debug.checkShaderErrors = import.meta.env.DEV; // asking for the log makes the page wait for the graphics card
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const camera = new THREE.PerspectiveCamera(42, 1, 0.3, 6000);
@@ -106,9 +107,12 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     post?.setSize(width, height, ratio);
     camera.aspect = width / height;
   };
+  // Shadows and the off-screen buffer are both built into every shader, so they're settled before the first picture.
+  // A machine that falls behind later keeps them: its shadows are redrawn less often and the finish is left off.
+  let ready = false;
   const applyTier = () => {
     const settings = tiers[tier];
-    if (renderer.shadowMap.enabled !== settings.shadows) {
+    if (!ready && renderer.shadowMap.enabled !== settings.shadows) {
       renderer.shadowMap.enabled = settings.shadows;
       // Shadow support is compiled into each material's shader, so they all rebuild once.
       director.scenes.forEach((scene) => scene.traverse((object) => {
@@ -116,8 +120,8 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
         (Array.isArray(material) ? material : material ? [material] : []).forEach((m) => { m.needsUpdate = true; });
       }));
     }
-    if (settings.post && !post) post = createPost(renderer);
-    if (!settings.post && post) { post.dispose(); post = null; }
+    if (!ready && settings.post && !post) post = createPost(renderer);
+    if (!settings.post && post) { if (ready) post.plain(); else { post.dispose(); post = null; } }
     director.meadow.visible = tier > 0 || start.tier > 0;
     root.dataset.quality = tierNames[tier];
     resize();
@@ -125,12 +129,13 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   applyTier();
   addEventListener('resize', resize);
   const lost: (() => void)[] = []; // how to undo each step down, latest last
-  const watch = start.pinned ? null : frameWatch(() => {
+  const stepDown = () => {
     // Post-processing goes first, then sharpness in steps; the grass and shadows go last.
     if (tier === 2) { tier = 1; applyTier(); }
     else if (renderer.getPixelRatio() > 0.75) { scale *= 0.82; lost.push(() => { scale /= 0.82; resize(); }); resize(); }
     else if (tier > 0) { tier = (tier - 1) as Tier; lost.push(() => { tier = (tier + 1) as Tier; applyTier(); }); applyTier(); }
-  }, () => lost.pop()?.());
+  };
+  const watch = start.pinned ? null : frameWatch(stepDown, () => lost.pop()?.());
 
   // Reduced motion: no drives between stops. The scene shows the last stop reached and cuts to
   // the next one as its card comes up (so scene and card change together), with a short fade
@@ -175,7 +180,6 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   else { hold(keep.get('held') === 'yes'); if (clock.held) clock.rate = 0; holders.forEach((button) => button.addEventListener('click', () => { hold(!clock.held); keep.set('held', clock.held ? 'yes' : 'no'); })); }
   let last = performance.now();
   let tick = 0;
-  let ready = false;
   let shift = 0;
   const sway = { x: 0, y: 0 };
   let cardHeight = 0;
@@ -239,7 +243,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     if (!ready) return;
     // Shadows are redrawn every other frame below the top tier: half the cost, no visible lag.
     renderer.shadowMap.autoUpdate = tier === 2;
-    if (tier === 1 && (tick += 1) % 2) renderer.shadowMap.needsUpdate = true;
+    if (tier < 2 && (tick += 1) % (tier === 1 ? 2 : 8) === 0) renderer.shadowMap.needsUpdate = true;
     blueprint.update(dt, p);
     if (blueprint.cut <= 0) { /* all drawing: the photograph is hidden, so it isn't made */ } else if (post) {
       // Focus the tilt-shift between the rover and the middle of the frame, so both the rover
@@ -271,7 +275,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   // Not in a hidden tab. The scene shows behind the whole page, ending included.
   document.addEventListener('visibilitychange', () => run(!document.hidden));
   // With ?perf in the address (or in development), tests can read and time the scene.
-  if (perf) Object.assign(window, { __journey: { camera, director, renderer, scroll, game, tally, tier: () => tierNames[tier] } });
+  if (perf) Object.assign(window, { __journey: { camera, director, renderer, scroll, game, tally, stepDown, tier: () => tierNames[tier] } });
   run(!document.hidden);
   // Compile every material's shader for all three scenes up front, off the main thread where
   // the browser can (KHR_parallel_shader_compile). Otherwise each new area compiles its
@@ -279,15 +283,22 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
   // With post-processing the scene draws into an off-screen buffer, which uses different
   // shader variants (no tone mapping, linear colour), so compile for that buffer. Objects that
   // start hidden (the torch flame, the rocket's plume) are shown for the compile too.
-  const hidden: THREE.Object3D[] = [];
-  director.scenes.forEach((scene) => scene.traverse((object) => { if (!object.visible) { hidden.push(object); object.visible = true; } }));
-  // (`post` is set inside applyTier, which TypeScript can't see from here.)
-  renderer.setRenderTarget((post as ReturnType<typeof createPost> | null)?.target ?? null);
-  const compiled = Promise.all(director.scenes.map((scene) => renderer.compileAsync(scene, camera)));
-  renderer.setRenderTarget(null);
-  hidden.forEach((object) => { object.visible = false; });
+  // Each world is compiled with the rover and the rocket standing in it, because a shader is built for the lights around
+  // it. That is also why no light may ever be hidden or moved between worlds: turn it down to nothing instead.
+  const compileAll = () => {
+    const hidden: THREE.Object3D[] = [];
+    director.scenes.forEach((scene) => scene.traverse((object) => { if (!object.visible) { hidden.push(object); object.visible = true; } }));
+    // (`post` is set inside applyTier, which TypeScript can't see from here.)
+    renderer.setRenderTarget((post as ReturnType<typeof createPost> | null)?.target ?? null);
+    const all = Promise.all(director.scenes.map((scene) => { director.cast(scene); return renderer.compileAsync(scene, camera); }));
+    renderer.setRenderTarget(null); director.cast(earthScene);
+    hidden.forEach((object) => { object.visible = false; });
+    return all;
+  };
+  // Once now, and again for the models and photographs once they have arrived.
+  const compiled = Promise.all([compileAll(), delivered.then(compileAll)]);
   // Never wait forever: a lost context, for one, leaves the compile pending for good.
-  const patience = new Promise((resolve) => setTimeout(resolve, 6000));
+  const patience = new Promise((resolve) => setTimeout(resolve, 25000));
   // Then draw everything once, a few pixels wide, behind the loading screen. Shapes and pictures
   // only travel to the graphics card when first drawn; left to the drive, a whole stop's worth went
   // over in one frame and it stalled for most of a second. Phones have less memory to fill, so
@@ -297,14 +308,15 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     const culled: THREE.Object3D[] = []; const unseen: THREE.Object3D[] = [];
     director.scenes.forEach((scene) => scene.traverse((object) => { if (!object.visible) { unseen.push(object); object.visible = true; } if (object.frustumCulled) { culled.push(object); object.frustumCulled = false; } }));
     renderer.setRenderTarget((post as ReturnType<typeof createPost> | null)?.target ?? null);
-    renderer.setViewport(0, 0, 8, 8); renderer.shadowMap.needsUpdate = true; blueprint.warm();
-    try { director.scenes.forEach((scene) => renderer.render(scene, camera)); } finally {
+    renderer.setViewport(0, 0, 8, 8); blueprint.warm();
+    try { director.scenes.forEach((scene) => { director.cast(scene); renderer.shadowMap.needsUpdate = true; renderer.render(scene, camera); }); } finally {
+      director.cast(earthScene);
       culled.forEach((object) => { object.frustumCulled = true; }); unseen.forEach((object) => { object.visible = false; });
       renderer.setRenderTarget(null); renderer.setViewport(0, 0, width, height); watch?.reset();
     }
   };
-  void compiled.then(() => { tally.compiled = performance.now(); }); void delivered.then(() => { tally.delivered = performance.now(); });
-  Promise.race([Promise.all([compiled, delivered]).then(warm).then(() => { tally.warmed = performance.now(); }), patience])
+  void compiled.then(() => { tally.compiled = performance.now(); tally.shaders.push(renderer.info.programs!.length); if (import.meta.env.DEV) Object.assign(window, { __k0: renderer.info.programs!.map((q) => q.cacheKey) }); }); void delivered.then(() => { tally.delivered = performance.now(); });
+  Promise.race([Promise.all([compiled, delivered]).then(warm).then(() => { tally.warmed = performance.now(); tally.shaders.push(renderer.info.programs!.length); }), patience])
     .catch((error: unknown) => console.warn('shader precompile', error))
     .finally(() => { ready = true; tally.ready = performance.now(); root.classList.add('is-live'); loader?.step('shaders'); });
 }

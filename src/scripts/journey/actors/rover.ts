@@ -61,11 +61,13 @@ export function createRover() {
     standIn.push(wheel);
   }));
 
-  // Headlights: real light only before sunrise, when they matter.
-  const headlight = new THREE.SpotLight(0xffe2b0, 0, 34, 0.55, 0.7, 1.2);
-  headlight.position.set(0, 1, 1.3);
-  headlight.target.position.set(0, 0, 10);
-  object.add(headlight, headlight.target);
+  // Headlights: real light only before sunrise, when they matter. The rover only knows where they are and how bright;
+  // each world has the light itself (director.ts), because a light that comes and goes changes how many the world has,
+  // and three.js then builds every shader in that world again.
+  const beam = { from: new THREE.Object3D(), to: new THREE.Object3D(), power: 0 };
+  beam.from.position.set(0, 1, 1.3);
+  beam.to.position.set(0, 0, 10);
+  object.add(beam.from, beam.to);
 
   // The CAD model: millimetres, +X forward and Z up in its own parts (glTF's root turns it Y-up).
   // Its wheels and mast head are separate nodes with origins on their pivots.
@@ -125,6 +127,7 @@ export function createRover() {
   let honkedAt = -Infinity;
   return {
     object,
+    beam,
     /** Repaint it. The colour stays on for the rest of the trip. */
     paint(name: string) { if (name in paints) { coat = name; spray(); } },
     get coat() { return coat; },
@@ -147,7 +150,7 @@ export function createRover() {
       const since = performance.now() / 1000 - honkedAt;
       const flash = since < 0.55 && since % 0.25 < 0.16 ? 1 : 0;
       if (since < 0.8) { const spring = Math.sin(since * 21) * Math.exp(-since * 5); body.position.y += spring * 0.1; body.rotation.x -= spring * 0.045; }
-      headlight.intensity = 40 * lights + 160 * flash;
+      beam.power = 40 * lights + 160 * flash;
       lamp.emissiveIntensity = 0.4 + 2.2 * lights + 9 * flash;
       model?.lamps.forEach((surface) => { surface.emissiveIntensity = 0.3 + 2.4 * lights + 9 * flash; });
     }

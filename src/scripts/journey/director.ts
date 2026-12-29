@@ -46,6 +46,8 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
   const lander = createLander(moon, still, () => { explore.leave(); });
   const craters = createCraters(moon, rover, explore, () => dispatchEvent(new CustomEvent('journey:explore')));
   const glare = [createGlowLight(space.scene), createGlowLight(moon.scene)]; // the engine's light, off Earth
+  // The rover's headlights, a lamp in each world it drives in (see `beam` in rover.ts).
+  const headlamps = [earth.scene, moon.scene].map((scene) => { const lamp = new THREE.SpotLight(0xffe2b0, 0, 34, 0.55, 0.7, 1.2); scene.add(lamp, lamp.target); return { scene, lamp }; });
 
   const metres = (stop: (typeof stops)[number], road: Road) => (stop.at < 0 ? road.length + stop.at : stop.at);
   const parked = earth.road.frameAt(earth.road.u(metres(stops[LAUNCH], earth.road)));
@@ -361,6 +363,10 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       camPos.set(camLook.x + Math.sin(turn) * Math.cos(rise) * r, camLook.y + Math.sin(rise) * r, camLook.z + Math.cos(turn) * Math.cos(rise) * r);
       const floor = result.scene === earth.scene ? earth.heightAt(camPos.x, camPos.z) : result.scene === moon.scene ? moon.surface(camPos.x, camPos.z) : -Infinity; camPos.y = Math.max(camPos.y, floor + 0.8); result.tilt = 0;
     }
+    headlamps.forEach(({ scene, lamp }) => {
+      const here = rover.object.visible && rover.object.parent === scene; lamp.intensity = here ? rover.beam.power : 0;
+      if (here) { rover.beam.from.getWorldPosition(lamp.position); rover.beam.to.getWorldPosition(lamp.target.position); }
+    });
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     result.thrust = thrust;
@@ -380,5 +386,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
 
   const plantFlag = (at: THREE.Vector3, coat: string) => moon.plant(at, paints[coat]?.colour || '#d8342c');
   const showFlags = (flags: { x: number; z: number; coat: string }[]) => moon.crowd(flags.map(({ x, z, coat }) => ({ x, z, colour: paints[coat]?.colour || '#d8342c' })));
-  return { frame, control, plantFlag, showFlags, photo, explore, lander, craters, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
+  /** Stands the rover and the rocket in a world, so its shaders can be built with them in it. The next frame puts them back. */
+  const cast = (scene: THREE.Scene) => { if (scene !== space.scene) place(rover.object, scene); place(rocket.object, scene); };
+  return { frame, cast, control, plantFlag, showFlags, photo, explore, lander, craters, finds: moon.finds, activity, smoke, dust, rover, sky: earth.sky, meadow: earth.meadow, scenes: [earth.scene, space.scene, moon.scene] };
 }
