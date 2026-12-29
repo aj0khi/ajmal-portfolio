@@ -68,6 +68,8 @@ function painted(name: string, marks: Marks, rest: THREE.Matrix4) {
       .replace('#include <common>', `#include <common>\nvarying vec3 vRest; varying vec3 vRestNormal; ${noise}`)
       .replace('#include <color_fragment>', `vec3 q = vRest; vec3 m = vec3(abs(q.x), q.yz); vec3 rn = normalize(vRestNormal); float near = smoothstep(4.0, 1.5, length(vViewPosition)); vec3 c = vec3(1.0); { ${look.colour} } diffuseColor.rgb = c;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n{ float r = roughnessFactor; ${look.rough ?? ''} roughnessFactor = r; }`)
+      // The sun and the moon both stand behind this goal, so he carries his own floodlight: brightest where he faces us.
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.97, 0.9) * (0.1 + 0.42 * pow(max(0.0, dot(normal, normalize(vViewPosition))), 1.5));')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         { float hgt = ${look.bump}; vec3 sx = dFdx(-vViewPosition); vec3 sy = dFdy(-vViewPosition); vec3 r1 = cross(sy, normal); vec3 r2 = cross(normal, sx); float det = dot(sx, r1); vec3 slope = sign(det) * (dFdx(hgt) * r1 + dFdy(hgt) * r2); normal = normalize(max(abs(det), 1e-9) * normal - slope); }`);
   };
