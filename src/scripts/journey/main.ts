@@ -59,7 +59,7 @@ export async function startJourney(root: HTMLElement, loader?: Loader) {
     const { time, up } = director.sky.state;
     const moved = Math.abs(time - litAt.time) + Math.abs(up - litAt.up);
     if (moved < 0.02 || (moved < 0.25 && now - litAt.now < 180)) return;
-    const next = pmrem.fromScene(director.sky.lightbox, 0, 1, 2500);
+    const next = pmrem.fromScene(director.sky.lightbox, 0, 1, 5500);
     earthScene.environment = next.texture;
     skyLight?.dispose();
     skyLight = next;

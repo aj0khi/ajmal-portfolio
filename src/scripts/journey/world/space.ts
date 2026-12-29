@@ -2,6 +2,7 @@
 // sunlight, silence. The Moon: a cratered landing site at the south pole, where the sun sits
 // on the horizon and every rim throws a long shadow, with Earth hanging in the black sky.
 import * as THREE from 'three';
+import { milkyWay } from './galaxy';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { ending, stops } from '../../../data/journey';
 import { rocks as gathered } from '../keep';
@@ -40,7 +41,7 @@ function makeEarth(radius: number, textures: ReturnType<typeof earthTextures>, p
 export function createSpace() {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#010103');
-  scene.add(starField(4200, 3000, 5));
+  scene.add(milkyWay(3400, 0.8), starField(4200, 3000, 5));
   const sun = new THREE.DirectionalLight(0xfff6e8, 3.4);
   sun.position.copy(SUN_DIRECTION).multiplyScalar(1000);
   scene.add(sun, new THREE.AmbientLight(0x5b6c98, 0.7));
@@ -102,7 +103,7 @@ export function moonRock(size = 0.5) {
 export function createMoon(textures: ReturnType<typeof earthTextures>) {
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#010103');
-  scene.add(starField(3200, 2400, 9));
+  scene.add(milkyWay(2700), starField(3200, 2400, 9));
 
   // Regolith with craters: bowl, raised rim, fine noise. The landing site, the rover's way off
   // the ramp and the road stay flat; everything else is really dug and heaped, so the low sun
@@ -216,7 +217,7 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   }
 
   // South-pole light: the sun barely above the horizon.
-  const sun = new THREE.DirectionalLight(0xfff3e2, 3.9);
+  const sun = new THREE.DirectionalLight(0xfff0dc, 4.9);
   sun.position.set(160, 18, 60);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
@@ -225,9 +226,9 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
   sun.shadow.camera.far = 500;
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.04;
-  // No air, so no sky light: shadows are nearly black, with only a trace of earthshine.
+  // No air, so no sky light. The shade is lifted with blue earthshine, far more than there really is, so it reads as ground and not as a hole.
   const centre = new THREE.Vector2(); // what the sun's shadows are drawn around
-  scene.add(sun, sun.target, new THREE.HemisphereLight(0x9fb4e6, 0x6e6a64, 0.46));
+  scene.add(sun, sun.target, new THREE.HemisphereLight(0x86a4ff, 0x6a6460, 0.52));
 
   const earth = makeEarth(26, textures, '/journey/earth-512.webp');
   earth.group.position.set(-150, 92, -430);
@@ -362,9 +363,10 @@ export function createMoon(textures: ReturnType<typeof earthTextures>) {
       if (key === 'sun') sunAngle = value;
       if (key === 'transmit') sentAt = performance.now() / 1000;
     },
-    update(time: number) {
-      earth.spin(time);
-      sun.position.set(centre.x + Math.cos(sunAngle) * 170, 18, centre.y + Math.sin(sunAngle) * 170);
+    /** `end` is how near the last stop the rover is, 0 to 1: the sun has moved round and risen a little by then, to light the road ahead. */
+    update(time: number, end = 0) {
+      earth.spin(time); const angle = sunAngle + (0.98 - sunAngle) * end;
+      sun.position.set(centre.x + Math.cos(angle) * 170, 18 + 14 * end, centre.y + Math.sin(angle) * 170);
       sun.target.position.set(centre.x, 0, centre.y);
       finds.forEach((find, i) => {
         find.stone.visible = !gathered.has(find.id);

@@ -59,7 +59,7 @@ export function createSky(scene: THREE.Scene) {
     uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uSunColor: { value: new THREE.Color() }, uAir: { value: new THREE.Color() }, airSide: { value: air.side }
   };
   const dome = new THREE.Mesh(
-    new THREE.SphereGeometry(2400, 48, 24),
+    new THREE.SphereGeometry(5200, 48, 24),
     new THREE.ShaderMaterial({
       uniforms,
       side: THREE.BackSide,
@@ -138,7 +138,7 @@ export function createSky(scene: THREE.Scene) {
   dome.renderOrder = 10; // last of the solid things, so hidden sky costs nothing
   scene.add(dome);
 
-  const stars = starField(1800, 2300, 11);
+  const stars = starField(1800, 5000, 11);
   scene.add(stars);
 
   const sun = new THREE.DirectionalLight(0xffffff, 1);
@@ -194,12 +194,12 @@ export function createSky(scene: THREE.Scene) {
 
     const fog = scene.fog as THREE.Fog;
     // The land dissolves into the sky behind it, so the air is the horizon's own colour on either side.
-    colour('fog', fog.color).lerp(scratch.set(space.fog), up); uniforms.uAir.value.copy(fog.color); Object.assign(air.warm, { r: uniforms.uHorizon.value.r, g: uniforms.uHorizon.value.g, b: uniforms.uHorizon.value.b });
+    colour('fog', fog.color).lerp(scratch.set(space.fog), up ** 3); uniforms.uAir.value.copy(fog.color); Object.assign(air.warm, { r: uniforms.uHorizon.value.r, g: uniforms.uHorizon.value.g, b: uniforms.uHorizon.value.b });
     // The air is clearest over downtown, so the skyline stands out. A borrowed sky brings its own air.
     const hour = moods.reduce((value, { key, amount }) => lerp(value, key.at, amount), time); const clear = Math.max(0, 1 - Math.abs(hour - 1.2) / 0.7);
     // `near` is read by look.ts as thickness. Mornings are misty and noon in Alberta is not.
     const day = clamp(Math.min(hour - 1.3, 3.9 - hour) * 1.6); fog.near = lerp(0.84 - clear * 0.2, 0.6, day);
-    fog.far = 330 + clear * 170 + day * (1 - clear) * 90 + up * 3200;
+    fog.far = 330 + clear * 170 + day * (1 - clear) * 90 - up * 90; // from high up the haze lies over the land like a sheet, thickest toward the skyline
     (stars.material as THREE.PointsMaterial).opacity = Math.max(number('stars'), up);
     state.lamps = number('lamps');
     state.time = time + mixed * 4; state.up = up; // `time` also tells main.ts when to re-light the world

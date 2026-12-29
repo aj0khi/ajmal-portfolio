@@ -4,15 +4,17 @@
 // normal maps, so low light rakes across them.
 import * as THREE from 'three';
 import { cloudShade, cloudShadeGlsl, noiseGlsl, noiseMap, picture, surfaceMaps } from './surfaces';
+import { aloft, prairieGlsl } from './prairie';
 import { strata } from './textures';
 import { season, seasonGlsl } from './weather';
 
-/** Expects vertex colours, and an `aRock` attribute: 0 grass, 1 badlands. */
-export function groundMaterial() {
+/** Expects vertex colours, and an `aRock` attribute: 0 grass, 1 badlands. `board` is the terrain's middle and size: seen
+ *  from the air, its rim turns into the fields around it. */
+export function groundMaterial(board: { centre: THREE.Vector3; width: number; depth: number }) {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   const meadow = surfaceMaps('meadow'); const gravel = surfaceMaps('gravel');
   const uniforms = {
-    noiseMap, uSeason: season, uCloudShade: cloudShade,
+    noiseMap, uSeason: season, uCloudShade: cloudShade, uAloft: aloft, uBoard: { value: new THREE.Vector4(board.centre.x, board.centre.z, board.width, board.depth) },
     uMeadow: { value: meadow.map }, uMeadowN: { value: meadow.normalMap }, uGravel: { value: gravel.map }, uGravelN: { value: gravel.normalMap },
     uRock: { value: picture('surfaces/rock', true) }, uRockN: { value: picture('surfaces/rock-n', false) }, uStrata: { value: strata() }
   };
@@ -24,10 +26,11 @@ export function groundMaterial() {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', /* glsl */ `#include <common>
         uniform sampler2D uMeadow, uMeadowN, uGravel, uGravelN, uRock, uRockN, uStrata;
-        varying float vRock; varying vec3 vGround; varying vec3 vUpright;
+        uniform vec4 uBoard; varying float vRock; varying vec3 vGround; varying vec3 vUpright;
         ${noiseGlsl}
         ${seasonGlsl}
         ${cloudShadeGlsl}
+        ${prairieGlsl}
         vec3 dGx, dGy; // how the ground position changes across a pixel, for lookups inside branches
         vec4 look(sampler2D map, vec2 at, vec2 dx, vec2 dy, float tile) { return textureGrad(map, at / tile, dx / tile, dy / tile); }
         // From above, and from each side only where the slope lets that side show.
@@ -52,6 +55,9 @@ export function groundMaterial() {
         lawn = mix(diffuseColor.rgb * light * 0.8, turf * 1.15, 0.36) * broad;
         // The same clumps and dry patches the blades take their colour from (foliage.ts), so a field reads as one.
         { float straw = smoothstep(0.45, 0.95, textureLod(noiseMap, vGround.xz * 0.0043, 0.0).r * 0.6 + textureLod(noiseMap, vGround.xz * 0.00036 + 0.31, 0.0).r * 0.5); vec3 tinted = lawn * vColor.rgb; lawn = mix(lawn, tinted.g * vec3(1.18, 0.96, 0.46) / max(vColor.rgb, vec3(0.05)), straw * 0.32); }
+        // Past the blades a field still has clumps in it: tufts a pace across, and broad drifts where it grows thicker. Gone before they'd shimmer.
+        { float fine = 1.0 - smoothstep(0.12, 0.55, length(dGx.xz) + length(dGy.xz)); float tufts = vnoise(vGround.xz * 1.9 + 5.0) * 0.6 + vnoise(vGround.xz * 4.3) * 0.4; float drifts = fbm3(vGround.xz * 0.21 + 17.0);
+          lawn *= 1.0 + (tufts - 0.5) * 0.62 * fine + (drifts - 0.5) * 0.34; lawn.r *= 1.0 + (drifts - 0.5) * 0.3; }
         // Where a hill gets steep the turf breaks: grey ledges through the green, darker grass and
         // heather in the hollows between.
         float steep = 1.0 - upright.y;
@@ -85,7 +91,9 @@ export function groundMaterial() {
         }
         stone *= mix(vec3(gritLight), vec3(face), cliff) * broad;
         }
-        diffuseColor.rgb = mix(lawn, stone, vRock) * underCloud(vGround.xz);`)
+        diffuseColor.rgb = mix(lawn, stone, vRock);
+        if (uAloft > 0.0) { vec2 out_ = abs(vGround.xz - uBoard.xy) / uBoard.zw; float rim = smoothstep(0.33, 0.44, max(out_.x, out_.y) + (vnoise(vGround.xz * 0.03) - 0.5) * 0.09) * uAloft; if (rim > 0.0) diffuseColor.rgb = mix(diffuseColor.rgb, prairie(vGround.xz, length(dGx.xz) + length(dGy.xz)) / max(vColor.rgb, vec3(0.05)), rim); }
+        diffuseColor.rgb *= underCloud(vGround.xz);`)
       .replace('#include <normal_fragment_maps>', /* glsl */ `#include <normal_fragment_maps>
         {
           // The maps' slopes, laid along the world axes each projection uses.
@@ -144,7 +152,7 @@ export function roadMaterial() {
         vec3 plain = textureLod(map, vMapUv, 9.0).rgb; diffuseColor.rgb = mix(plain, diffuseColor.rgb, 0.42); diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.333))), diffuseColor.rgb, 0.4) * 0.82 * (0.93 + worn * 0.16) * (1.0 - tracks * 0.13) * (1.0 - patched * 0.16) * (1.0 - crack * 0.6);
         damp = uWet * smoothstep(0.47, 0.66, fbm2(vRoad.xy * 0.42 + 11.0) + tracks * 0.05);
         diffuseColor.rgb *= (1.0 - damp * 0.45) * underCloud(vRoad.xy);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor - tracks * 0.1, 0.0, 1.0), 0.17, damp);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(clamp(roughnessFactor + 0.14 - tracks * 0.1, 0.0, 1.0), 0.17, damp);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(mix(normal, nonPerturbedNormal, damp * 0.93));');
   };
   return { material, wet };

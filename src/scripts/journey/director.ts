@@ -17,7 +17,7 @@ import type { Road, RoadFrame } from './world/route';
 import { createGlowLight } from './world/glow';
 import { createMoon, createSpace } from './world/space';
 import type { Look } from './post';
-import { clamp, easeIn, easeInOut, easeOut, lerp, range, smoothstep } from './util';
+import { arriving, clamp, easeIn, easeInOut, easeOut, leaving, lerp, range, smoothstep } from './util';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const LAUNCH = FLIGHT - 1;
@@ -88,9 +88,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
     return blended;
   };
   // Leaving a stop the camera swings from its framing to the follow rig, and on arrival into
-  // the next stop's framing.
-  const leaving = (f: number) => 1 - smoothstep(0, 0.42, f);
-  const arriving = (f: number) => smoothstep(0.58, 1, f);
+  // the next stop's framing (`leaving` and `arriving` in util.ts).
 
   const place = (object: THREE.Object3D, scene: THREE.Scene) => { if (object.parent !== scene) scene.add(object); };
   const shake = (time: number, amount: number) => a.set(Math.sin(time * 47.3) + Math.sin(time * 23.1), Math.sin(time * 39.7) + Math.sin(time * 17.9), Math.sin(time * 31.3)).multiplyScalar(amount * motion);
@@ -201,7 +199,7 @@ export async function createDirector(still: boolean, built: (world: 'calgary' | 
       result.look = 'moon';
       result.tilt = 0.5;
       result.km = odometer.moon + groundKm(m);
-      moon.update(time);
+      moon.update(time, smoothstep(0.2, 0.95, f));
     } else if (f < flight.toSpace) {
       // ---------- Boarding, ignition, ascent ----------
       const climb = easeIn(range(f, flight.ignited, flight.toSpace), 2.6);

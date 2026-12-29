@@ -52,8 +52,9 @@ export const softDot = (() => {
 })();
 
 // Billows cut out of fractal noise, for clouds and smoke: solid in the middle, ragged at the
-// edge, brighter where a billow faces up. Alpha is the density, the grey is the shading.
-const billow = (width: number, height: number, seed: number, scale: number, ragged: number) => {
+// edge, brighter where a billow faces up. Alpha is the density, the grey is the shading, and `fill` is the light that
+// reaches the shaded side: none for smoke, the blue of the sky for a cloud.
+const billow = (width: number, height: number, seed: number, scale: number, ragged: number, fill = [0, 0, 0]) => {
   const canvas = document.createElement('canvas');
   canvas.width = width; canvas.height = height;
   const context = canvas.getContext('2d')!;
@@ -71,9 +72,9 @@ const billow = (width: number, height: number, seed: number, scale: number, ragg
     for (let x = 0; x < width; x += 1) {
       const i = y * width + x;
       const upward = density[i] - density[Math.max(0, y - above) * width + x];
-      const shade = 255 * clamp(0.76 + upward * 1.1, 0.42, 1);
+      const shade = clamp(0.76 + upward * 1.1, 0.42, 1);
       const rim = 1 - smoothstep(0.8, 0.98, Math.max(Math.abs((x / width) * 2 - 1), Math.abs((y / height) * 2 - 1))); // never a hard square edge
-      image.data[i * 4] = image.data[i * 4 + 1] = image.data[i * 4 + 2] = shade;
+      for (let c = 0; c < 3; c += 1) image.data[i * 4 + c] = 255 * (shade + (1 - shade) * fill[c]);
       image.data[i * 4 + 3] = 255 * smoothstep(0.08, 0.62, density[i]) * rim;
     }
   }
@@ -83,7 +84,7 @@ const billow = (width: number, height: number, seed: number, scale: number, ragg
   return texture;
 };
 const once = <T>(make: () => T) => { let made: T | undefined; return () => (made ??= make()); };
-export const cloudPuffs = once(() => [1, 2, 3, 4].map((seed) => billow(256, 128, seed, 3.2, 1.7)));
+export const cloudPuffs = once(() => [1, 2, 3, 4].map((seed) => billow(256, 128, seed, 3.2, 1.7, [0.52, 0.56, 0.8])));
 export const smokePuff = once(() => billow(128, 128, 6, 3.4, 1.1));
 
 // A star field on a sphere, drawn as fixed-size points so stars stay pin-sharp at any zoom.
@@ -280,3 +281,7 @@ export function mergeStatic(group: THREE.Object3D) {
   });
   return group;
 }
+
+// How much of the stop behind, and of the one ahead, is in the camera's framing at a share `f` of the drive between them.
+export const leaving = (f: number) => 1 - smoothstep(0, 0.42, f);
+export const arriving = (f: number) => smoothstep(0.58, 1, f);

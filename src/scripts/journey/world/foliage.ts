@@ -276,7 +276,7 @@ export function growGrass(scene: THREE.Scene, tufts: Tuft[]) {
   blades.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3));
   blades.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
   blades.setIndex(index);
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.8 });
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.96 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uWind = wind; shader.uniforms.uGust = gust; shader.uniforms.uSeason = season; shader.uniforms.uCloudShade = cloudShade; shader.uniforms.noiseMap = noiseMap;
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform sampler2D noiseMap; varying float vTip;\n${windGlsl}\n${seasonGlsl}\n${cloudShadeGlsl}`)

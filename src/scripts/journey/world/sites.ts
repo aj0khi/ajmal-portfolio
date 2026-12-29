@@ -35,7 +35,7 @@ import { tenPeaks, type LakeTree } from './lake';
 import { serviceVan } from './van';
 import { arcadeSign, containers, Kit, crowdStand, domeDress, labFins, pitchside, shedYard, yard, type Style } from './dress';
 import { castConcrete, metricBox, picture } from './surfaces';
-import { brick, concrete, corrugated, hazardStripes } from './textures';
+import { brick, concrete, corrugated, hazardStripes, muralTexture } from './textures';
 
 // A stop's live parts: `update` runs while the stop is near (`active` 0..1, 1 = parked here);
 // `control` takes the card's sliders and buttons.
@@ -156,8 +156,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
   };
   const mine = house(metresOf('home'), -12, '#d9d1c0', { door: '#9c2a1e', accent: '#3b506c' });
   interactions.home = { update: driveway(mine) };
-  house(54, 13, '#94a08c', { door: '#5c2f28', accent: '#efeade', car: '#7f2c26' });
-  house(66, -13, '#5e7488', { door: '#bd6a3a', accent: '#e8e3d7', car: '#b7bcc0' });
+  house(66, 15, '#94a08c', { door: '#5c2f28', accent: '#efeade', car: '#7f2c26' });
+  house(66, -15.5, '#5e7488', { door: '#bd6a3a', accent: '#e8e3d7', car: '#b7bcc0' });
   house(112, -13, '#b4a487', { door: '#315a4b', accent: '#efeade', car: '#2f4a68' }); // clear of the Bow's bank
 
   // Two flags, for the wind to be seen in: beside the campus gate, and out by the rover garage.
@@ -339,7 +339,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     for (let coil = 0; coil < 9; coil += 1) { const hose = new THREE.Mesh(new THREE.TorusGeometry(0.29, 0.032, 8, 36), rubber); hose.rotation.y = Math.PI / 2; hose.position.set(0.4 - 0.22 + coil * 0.055, 1.16, 1.15); hose.castShadow = true; trailer.add(hose); }
     [-0.33, 0.33].forEach((x) => trailer.add(box(0.05, 0.5, 0.08, frame, 0.4 + x, 0.93, 1.15)));
     mergeStatic(trailer);
-    trailer.position.set(-1.6, 0, 9.5);
+    trailer.position.set(-2.06, 0, 8.23); // backed in, so the rover passes the drawbar and not through it
     trailer.rotation.y = 0.35;
     chinook.add(trailer);
     // The lawn sprinkler, on its timer at first light.
@@ -374,8 +374,8 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
       }
     };
     const van = serviceVan(vanLogo());
-    van.position.set(2.2, 0, 9.2);
-    van.rotation.y = -0.18;
+    van.position.set(2.2, 0, 7.62); // its nose stops at the end of the driveway, clear of the road
+    van.rotation.y = -0.13;
     hvac.add(mergeStatic(van));
   }
 
@@ -475,7 +475,7 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const viewpoint = view.position.clone().addScaledVector(view.forward, -Math.cos(yaw) * Math.cos(pitch) * distance).addScaledVector(view.right, Math.sin(yaw) * Math.cos(pitch) * distance);
     const sight = view.position.clone().addScaledVector(view.forward, ahead).addScaledVector(view.right, toward).sub(viewpoint).setY(0).normalize();
     flats.push({ at: viewpoint.clone().addScaledVector(sight, -10), radius: 12 }); // no tree between a phone's camera and the gate
-    const settings: [number, number][] = [[-15.2, 22], [-7.3, 22.5], [10.2, 22.5], [18.4, 22]];
+    const settings: [number, number][] = [[-13.7, 22.4], [-7.2, 27.8], [10.2, 22.5], [17.1, 22]]; // the second stands further off because the road bends through where it would be
     const poles = settings.map(([degrees, away], k) => {
       const pole = bannerPole(banners.slice(k * 2, k * 2 + 2));
       pole.group.scale.setScalar(0.96);
@@ -602,8 +602,9 @@ export function buildSites(scene: THREE.Scene, still: boolean) {
     const name = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 1.15), material('#ffffff', { map: signTexture('BlackBox', { board: '#c56a34', ink: '#14161b' }, [1024, 190]), roughness: 0.5 })); name.position.set(3.7, 5.55, -6.86); dock.add(name);
     group.add(mergeStatic(dock), containers([['#b3392b', -10.3, 0, -4.2, 0.05], ['#d6a437', -10.4, 1, -4.0, -0.04], ['#35639b', -13.0, 0, -3.6, 0.1], ['#46795a', 10.4, 0, -4.4, 0]]));
     scene.add(group);
-    // Trees round the back, which is the side the campus gate looks at.
-    group.updateMatrixWorld(true); [[11.2, -9.4], [13.6, -13.2], [11, -17.6], [16.6, -8.6], [16, -17], [8.6, -21], [2.6, -20.6], [-4, -21.6], [-10, -20.4]].forEach(([x, z]) => grove.push(group.localToWorld(new THREE.Vector3(x, 0, z))));
+    // The end wall is what you see through the campus gate, so it has a mural, and trees stand round the back.
+    const mural = new THREE.Mesh(new THREE.PlaneGeometry(9.9, 6.8).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ map: muralTexture(), roughness: 0.9 })); mural.position.set(8.03, 3.46, -12.1); mural.receiveShadow = true; group.add(mural);
+    group.updateMatrixWorld(true); [[13.6, -20.5], [18.6, -16], [8.6, -21], [2.6, -20.6], [-4, -21.6], [-10, -20.4]].forEach(([x, z]) => grove.push(group.localToWorld(new THREE.Vector3(x, 0, z))));
     flats.push({ at, radius: 14 });
   }
   // The arcade: a glass pavilion with three cabinets glowing inside.

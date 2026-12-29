@@ -2,9 +2,10 @@
 // prairie pad, joined by one winding road. Terrain takes its colour and relief from the
 // chapter it belongs to; ridges sit inside the bends so each stop appears as you round it.
 import * as THREE from 'three';
+import { aloft, prairieMaterial } from './prairie';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { flight, follow, stops, type StopId } from '../../../data/journey';
-import { cloudPuffs, fbm, mergeStatic, seeded, smoothstep, softDot } from '../util';
+import { arriving, cloudPuffs, fbm, leaving, mergeStatic, seeded, smoothstep, softDot } from '../util';
 import { peaceBridge } from './calgary';
 import { growFlowers, growGrass, plantShrubs, plantTrees, type Bloom, type Planting, type Tuft } from './foliage';
 import { createLife } from './life';
@@ -93,7 +94,7 @@ export function createEarth(still: boolean) {
   geometry.computeVertexNormals();
   // The landscape's colours come from its vertices; the material multiplies grain over them,
   // so up close the grass isn't flat paint and the cliffs are layered rock.
-  const terrain = new THREE.Mesh(geometry, groundMaterial());
+  const terrain = new THREE.Mesh(geometry, groundMaterial(BOARD));
   terrain.renderOrder = 2; // after what stands on it, so covered ground is skipped
   terrain.receiveShadow = true;
   scene.add(terrain);
@@ -104,7 +105,7 @@ export function createEarth(still: boolean) {
   fields.holes.push(new THREE.Path([new THREE.Vector2(-inset.x, -inset.z), new THREE.Vector2(-inset.x, inset.z), new THREE.Vector2(inset.x, inset.z), new THREE.Vector2(inset.x, -inset.z)]));
   const fieldDetail = groundDetail();
   fieldDetail.repeat.set(0.2, 0.2); // the shape's texture coordinates are in metres
-  const outer = new THREE.Mesh(new THREE.ShapeGeometry(fields), new THREE.MeshStandardMaterial({ color: FIELD, map: fieldDetail, roughness: 1 }));
+  const outer = new THREE.Mesh(new THREE.ShapeGeometry(fields), prairieMaterial(FIELD, fieldDetail));
   outer.rotation.x = -Math.PI / 2;
   outer.position.set(BOARD.centre.x, -0.4, BOARD.centre.z);
   outer.receiveShadow = true;
@@ -157,7 +158,7 @@ export function createEarth(still: boolean) {
   // The Bow: glacier-green water in its channel, sliding east, under a concrete road bridge,
   // with the Peace Bridge just downstream.
   const flow = picture('surfaces/water-n', false);
-  const water = new THREE.MeshStandardMaterial({ color: '#1c5459', roughness: 0.07, metalness: 0, envMapIntensity: 1.15, normalMap: flow, normalScale: new THREE.Vector2(0.42, 0.42) });
+  const water = new THREE.MeshStandardMaterial({ color: '#1d7a80', roughness: 0.07, metalness: 0, normalMap: flow, normalScale: new THREE.Vector2(0.42, 0.42) });
   // Two drifting layers of the same ripples, so the pattern never settles into tiles.
   const drift = { value: 0 };
   water.onBeforeCompile = (shader) => {
@@ -168,12 +169,13 @@ export function createEarth(still: boolean) {
         // Pale and silty over the shallows, deep green in the channel, with foam worrying the banks
         // and riffles where the bed comes up.
         float shoal = smoothstep(0.42, 0.98, abs(vShore) + (fbm3(vPool * 0.16) - 0.5) * 0.35);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.10, 0.30, 0.28), shoal * 0.8);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.46, 0.43), shoal * 0.8);
         vec2 run = vPool * vec2(0.55, 1.5) - vec2(uDrift * 7.0, 0.0);
         float lace = fbm2(run + fbm3(run * 0.6) * 1.6);
-        foam = smoothstep(0.57, 0.7, lace + smoothstep(0.7, 1.0, abs(vShore)) * 0.13 + smoothstep(0.55, 0.75, fbm3(vPool * 0.05 + 3.0)) * 0.09) * 0.75;
+        foam = smoothstep(0.57, 0.7, lace + smoothstep(0.7, 1.0, abs(vShore)) * 0.13 + smoothstep(0.55, 0.75, fbm3(vPool * 0.05 + 3.0)) * 0.09) * 0.55;
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.78, 0.84, 0.84), foam);`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.7, foam);')
+      .replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n#if defined( RE_IndirectSpecular )\n\tradiance *= 0.6;\n#endif') // so the water keeps some colour of its own at a low angle
       .replace('#include <normal_fragment_maps>', `vec2 flowAt = vNormalMapUv * vec2(1.0, 1.0);
         vec2 ripple = (texture2D(normalMap, flowAt - vec2(uDrift, 0.0)).xy + texture2D(normalMap, flowAt.yx * 0.43 + vec2(0.3, -uDrift * 0.5)).xy + texture2D(normalMap, flowAt * 0.13 - vec2(uDrift * 0.2, 0.1)).xy * 0.8 - 1.4) * normalScale;
         ripple *= 1.0 - 0.8 * smoothstep(12.0, 110.0, length(vViewPosition));
@@ -397,6 +399,11 @@ export function createEarth(still: boolean) {
   }
   plantHoodoos(scene, pillars);
   scene.add(rocks);
+  // Nothing grows where the camera swings past on its way from one stop's framing to the next's, on a wide screen or a phone.
+  const rides: [number, number][] = []; const drives = stops.filter((stop) => stop.world === 'earth'); const metresAt = (stop: (typeof stops)[number]) => (stop.at < 0 ? road.length + stop.at : stop.at);
+  drives.slice(1).forEach((to, i) => [false, true].forEach((phone) => { const from = drives[i]; const [start, end] = [from, to].map((stop) => (phone ? { ...stop.framing, ...stop.tall } : stop.framing));
+    for (let f = 0; f <= 1; f += 0.02) { const [a, b] = [leaving(f), arriving(f)]; const mix_ = (key: 'yaw' | 'pitch' | 'distance') => start[key] * a + end[key] * b + follow[key] * (1 - a - b); const here = road.frameAt(road.u(metresAt(from) + (metresAt(to) - metresAt(from)) * f)); const away = Math.cos(mix_('pitch')) * mix_('distance') * (phone ? 1.45 : 1); const spot = here.position.clone().addScaledVector(here.forward, -Math.cos(mix_('yaw')) * away).addScaledVector(here.right, Math.sin(mix_('yaw')) * away); rides.push([spot.x, spot.z]); } }));
+  [spruce, broad].forEach((list) => { const kept = list.filter(({ x, z }) => !rides.some(([rx, rz]) => Math.hypot(rx - x, rz - z) < 5.5)); list.length = 0; list.push(...kept); });
   const woods = [plantTrees(scene, 'spruce', spruce), plantTrees(scene, 'broad', broad)];
   plantShrubs(scene, sites.shrubs);
 
@@ -451,7 +458,7 @@ export function createEarth(still: boolean) {
   scene.add(clouds);
 
   const sky = createSky(scene);
-  createHorizon(scene, { grass: grass[3], dry: dry[3] });
+  const buttes = createHorizon(scene, { grass: grass[3], dry: dry[3] });
   const glowLight = createGlowLight(scene);
   const distant = placed.map((group) => ({ group, radius: new THREE.Box3().setFromObject(group).getBoundingSphere(new THREE.Sphere()).radius + 12 }));
   const cloudSea = createCloudSea(scene, pad);
@@ -484,7 +491,8 @@ export function createEarth(still: boolean) {
       const time_ = seconds;
       sky.update(time, altitude, eye, focus);
       const lamps = sky.state.lamps;
-      { const reach = (scene.fog as THREE.Fog).far; distant.forEach(({ group, radius }) => { group.visible = Math.hypot(group.position.x - eye.x, group.position.z - eye.z) - radius < reach; }); }
+      aloft.value = smoothstep(25, 130, eye.y); buttes.visible = eye.y < 100; // the camera is looking up at the rocket as it passes this height
+      { const reach = (scene.fog as THREE.Fog).far + altitude * 3200; distant.forEach(({ group, radius }) => { group.visible = Math.hypot(group.position.x - eye.x, group.position.z - eye.z) - radius < reach; }); }
       lampHead.emissiveIntensity = 0.2 + lamps * 2.4;
       glowMaterial.opacity = lamps * 0.55;
       poolMaterial.opacity = lamps * 0.05;

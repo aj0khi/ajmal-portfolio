@@ -125,7 +125,7 @@ export function bannerPole(specs: BannerSpec[]) {
     const side = specs.length === 1 ? 1 : i === 0 ? -1 : 1;
     const arm = new THREE.Mesh(new THREE.BoxGeometry(W + 0.2, 0.07, 0.07), steel);
     arm.position.set(side * (W / 2 + 0.1), 6.1, 0);
-    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(W, H, 6, 10), ((map) => new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.85, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.22 }))(bannerTexture(spec)));
+    const cloth = new THREE.Mesh(new THREE.PlaneGeometry(W, H, 6, 10), ((map) => new THREE.MeshStandardMaterial({ map, side: THREE.DoubleSide, roughness: 0.85, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.36 }))(bannerTexture(spec)));
     cloth.position.set(side * (W / 2 + 0.15), 6.05 - H / 2, 0);
     cloth.castShadow = true;
     group.add(arm, cloth);

@@ -321,3 +321,23 @@ export const regolithRelief = () => canvasTexture('regolith-relief', [512, 512],
   }
   speckle(c, w, h, random, 5000, 0.12);
 }, false);
+
+/** The mural on the loading dock's end wall: the drive in five flat colours, sun, peaks, foothills and the road up to them. */
+export const muralTexture = () => canvasTexture('mural', [1280, 880], (c, w, h, random) => {
+  const fill = (colour: string, points: [number, number][]) => { c.fillStyle = colour; c.beginPath(); points.forEach(([x, y], i) => (i ? c.lineTo(x * w, y * h) : c.moveTo(x * w, y * h))); c.closePath(); c.fill(); };
+  ['#1d3566', '#28508a', '#3f7ea6', '#7fb3bd', '#efd5a0'].forEach((colour, i) => { c.fillStyle = colour; c.fillRect(0, h * [0, 0.13, 0.25, 0.37, 0.48][i], w, h); });
+  c.fillStyle = '#f0a24a'; c.beginPath(); c.arc(w * 0.68, h * 0.44, h * 0.21, 0, 7); c.fill(); c.fillStyle = '#f6c778'; c.beginPath(); c.arc(w * 0.68, h * 0.44, h * 0.15, 0, 7); c.fill();
+  // Each peak: a lit face, a shaded face, and snow on both.
+  ([[0.16, 0.2, 0.24], [0.5, 0.27, 0.2], [0.86, 0.24, 0.23], [0.33, 0.12, 0.25]] as const).forEach(([x, top, half]) => {
+    fill('#e9dcc4', [[x, top], [x - half, 0.74], [x + half * 0.12, 0.74], [x + half * 0.2, 0.5], [x - 0.02, 0.36]]); fill('#40597f', [[x, top], [x - 0.02, 0.36], [x + half * 0.2, 0.5], [x + half * 0.12, 0.74], [x + half, 0.74]]);
+    fill('#fdf9ef', [[x, top], [x - half * 0.36, top + 0.2], [x - half * 0.2, top + 0.17], [x - half * 0.12, top + 0.23], [x - 0.012, top + 0.15]]); fill('#a9c2d8', [[x, top], [x - 0.012, top + 0.15], [x + half * 0.13, top + 0.21], [x + half * 0.2, top + 0.15], [x + half * 0.34, top + 0.19]]);
+  });
+  const hill = (colour: string, at: number, size: number, shift: number) => { c.fillStyle = colour; c.beginPath(); c.moveTo(0, h); for (let x = 0; x <= w; x += 8) c.lineTo(x, h * (at - size * Math.sin((x / w) * 5.2 + shift))); c.lineTo(w, h); c.fill(); };
+  hill('#2f6f63', 0.7, 0.045, 0.4); hill('#5d9a5c', 0.78, 0.05, 2.2); hill('#d9743f', 0.89, 0.045, 4);
+  // The road, narrowing as it goes.
+  c.fillStyle = '#26304a'; c.beginPath(); const mid = (t: number) => 0.44 + Math.sin(t * 5.4 + 0.4) * 0.17 * (1 - t * 0.85); for (let t = 0; t <= 1; t += 0.02) c.lineTo((mid(t) - 0.085 * (1 - t) ** 1.4 - 0.003) * w, h * (1 - t * 0.29)); for (let t = 1; t >= 0; t -= 0.02) c.lineTo((mid(t) + 0.085 * (1 - t) ** 1.4 + 0.003) * w, h * (1 - t * 0.29)); c.fill();
+  c.strokeStyle = '#f6c778'; for (let t = 0.02; t < 0.9; t += 0.09) { c.lineWidth = 9 * (1 - t) + 1; c.beginPath(); c.moveTo(mid(t) * w, h * (1 - t * 0.29)); c.lineTo(mid(t + 0.04) * w, h * (1 - (t + 0.04) * 0.29)); c.stroke(); }
+  // It has been up a few winters: the concrete shows through in specks, and the joints are there.
+  for (let i = 0; i < 2600; i += 1) { c.fillStyle = `rgba(214,208,196,${0.12 + random() * 0.4})`; const r = random() ** 5 * 5 + 0.6; c.fillRect(random() * w, random() * h, r, r); }
+  c.fillStyle = 'rgba(20,26,40,0.28)'; [0.25, 0.5, 0.75].forEach((x) => c.fillRect(x * w - 1.5, 0, 3, h)); c.fillRect(0, h * 0.5 - 1.5, w, 3);
+});
